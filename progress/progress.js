@@ -24,6 +24,7 @@
 
   var KEY = 'qm.progress.v1';
   var VERSION = 1;
+  var BUILD = '2026-12-17.3';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
   var MAX_SESSIONS = 3000;          // history cap
   var KEEP_QUESTIONS_FOR = 60;      // keep per-question detail only for the latest N runs (storage size)
 
@@ -371,6 +372,7 @@
   // ---------- public API ----------
   var API = {
     RANKS: RANKS,
+    BUILD: BUILD,
     PRESETS: DEFAULT_PRESETS,
 
     recordSession: function (input) {
@@ -870,9 +872,21 @@
       '<div class="qm-row" style="align-items:center;margin-top:10px" data-qm="filerow"></div>' +
       '<div class="qm-row" style="align-items:center;margin-top:10px" data-qm="onlinerow"></div>' +
       '<div class="qm-msg" data-qm="syncmsg"></div>' +
+      '<div class="qm-sub" style="margin-top:14px;opacity:.7">Progress module ' + BUILD + '</div>' +
       '</div>';
     el.innerHTML = html;
     var syncMsg = el.querySelector('[data-qm=syncmsg]');
+    if (!global.__qmErrHook) {
+      global.__qmErrHook = true;
+      global.addEventListener('error', function (ev) {
+        var m = document.querySelector('[data-qm=syncmsg]');
+        if (m) m.textContent = 'Error: ' + (ev.message || ev.error) + (ev.lineno ? ' (line ' + ev.lineno + ')' : '');
+      });
+      global.addEventListener('unhandledrejection', function (ev) {
+        var m = document.querySelector('[data-qm=syncmsg]');
+        if (m) m.textContent = 'Error: ' + (ev.reason && ev.reason.message || ev.reason);
+      });
+    }
     var refreshAfterSync = function (r, text) {
       API.renderDashboard(el, Object.assign({}, opts, { _skipAutoSync: true }));
       if (opts.onImport && (r.added || (r.restoredKeys && r.restoredKeys.length))) opts.onImport(r);
