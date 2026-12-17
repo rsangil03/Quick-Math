@@ -24,7 +24,7 @@
 
   var KEY = 'qm.progress.v1';
   var VERSION = 1;
-  var BUILD = '2026-12-17.3';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
+  var BUILD = '2026-12-17.4';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
   var MAX_SESSIONS = 3000;          // history cap
   var KEEP_QUESTIONS_FOR = 60;      // keep per-question detail only for the latest N runs (storage size)
 
@@ -346,6 +346,15 @@
     for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
+  // Sync codes v2: standard base64 (no '_' or '-': WhatsApp turns _text_ into italics and drops the
+  // underscores when copied) plus a checksum, so any change made by a chat app is detected.
+  function b64std(bytes) { return b64encode(bytes).replace(/-/g, '+').replace(/_/g, '/'); }
+  function checksum(str) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return ('0000000' + h.toString(16)).slice(-8);
+  }
+  function wrapCode(kind, bytes) { var body = b64std(bytes); return 'QM2' + kind + ':' + body + '.' + checksum(body); }
   function localStorageGet(k) { try { return global.localStorage.getItem(k); } catch (e) { return null; } }
   function localStorageSet(k, v) { try { global.localStorage.setItem(k, v); } catch (e) {} }
   // File handles can't go in localStorage, so the linked sync file lives in IndexedDB.
@@ -581,7 +590,7 @@
     makeSyncCode: function () {
       var json;
       try { json = API.exportJSON({ compact: true }); } catch (e) { return Promise.reject(e); }
-      var plain = function () { return 'QM1j:' + b64encode(new TextEncoder().encode(json)); };
+      var plain = function () { return wrapCode('j', new TextEncoder().encode(json)); };
       try {
         if (typeof CompressionStream === 'undefined' || !Blob.prototype.stream) return Promise.resolve(plain());
         // prefer 'deflate-raw'; else 'deflate' (zlib) minus its 2-byte header and 4-byte checksum = the same raw data
@@ -591,22 +600,27 @@
         return new Response(stream).arrayBuffer().then(function (buf) {
           var bytes = new Uint8Array(buf);
           if (strip) bytes = bytes.subarray(2, bytes.length - 4);
-          var code = 'QM1z:' + b64encode(bytes);
-          inflateRaw(b64decode(code.slice(5)));  // self-check before handing it out
-          return code;
+          inflateRaw(bytes);  // self-check before handing it out
+          return wrapCode('z', bytes);
         }).catch(plain);
       } catch (e) { return Promise.resolve(plain()); }
     },
     applySyncCode: function (code) {
-      code = String(code || '').replace(/\s+/g, '');
-      var m = /^QM1([zj]):(.+)$/.exec(code);
-      if (!m) return Promise.reject(new Error('That is not a Quick Math sync code (it should start with QM1).'));
+      // drop spaces, line breaks and invisible marks that chat apps add
+      code = String(code || '').replace(/[^A-Za-z0-9+\/=_.:-]/g, '');
+      var start = code.search(/QM[12][zj]:/);
+      if (start < 0) return Promise.reject(new Error('That is not a Quick Math sync code (it should start with QM2).'));
+      code = code.slice(start);
+      var m = /^QM([12])([zj]):([A-Za-z0-9+\/=_-]+)(?:\.([0-9a-f]{8}))?$/.exec(code);
+      var damaged = new Error('The code was changed on the way (chat apps like WhatsApp can alter long codes). Send it with Share → Notes, Mail or AirDrop, or as a file with Export/Import.');
+      if (!m) return Promise.reject(damaged);
+      if (m[1] === '2' && (!m[4] || checksum(m[3]) !== m[4])) return Promise.reject(damaged);
       var text;
       try {
-        var bytes = b64decode(m[2]);
-        text = new TextDecoder().decode(m[1] === 'z' ? inflateRaw(bytes) : bytes);
+        var bytes = b64decode(m[3]);
+        text = new TextDecoder().decode(m[2] === 'z' ? inflateRaw(bytes) : bytes);
         JSON.parse(text);
-      } catch (e) { return Promise.reject(new Error('The sync code looks incomplete or damaged. Copy all of it again.')); }
+      } catch (e) { return Promise.reject(damaged); }
       try { return Promise.resolve(API.importJSON(text, 'sync')); } catch (e) { return Promise.reject(e); }
     },
 
@@ -720,6 +734,7 @@
   var CSS = [
     '.qm-p{font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--qm-fg,#1d2330)}',
     '.qm-p *{box-sizing:border-box}',
+    '.qm-p [hidden]{display:none!important}',
     '.qm-p h3{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--qm-muted,#6b7280);margin:20px 0 8px;font-weight:600}',
     '.qm-p .qm-row{display:flex;gap:12px;flex-wrap:wrap}',
     '.qm-p .qm-card{background:var(--qm-card,#fff);border:1px solid var(--qm-line,#e5e7eb);border-radius:10px;padding:12px 14px;flex:1 1 160px;min-width:150px}',
@@ -868,10 +883,10 @@
       '<div class="qm-sub" style="margin-bottom:8px">Runs from both devices are combined, never overwritten. For settings and app data, the device with the most recent run wins.</div>' +
       '<div class="qm-row" style="align-items:center"><strong style="min-width:110px">Sync code</strong>' +
       '<button data-qm="code-make">Copy my sync code</button><button data-qm="code-paste">Paste a code from another device</button></div>' +
+      '<div class="qm-msg" data-qm="syncmsg" style="font-weight:600"></div>' +
       '<div data-qm="codebox" hidden style="margin-top:8px"></div>' +
       '<div class="qm-row" style="align-items:center;margin-top:10px" data-qm="filerow"></div>' +
       '<div class="qm-row" style="align-items:center;margin-top:10px" data-qm="onlinerow"></div>' +
-      '<div class="qm-msg" data-qm="syncmsg"></div>' +
       '<div class="qm-sub" style="margin-top:14px;opacity:.7">Progress module ' + BUILD + '</div>' +
       '</div>';
     el.innerHTML = html;
@@ -912,7 +927,7 @@
       codeP.then(function (code) {
         codebox.hidden = false;
         codebox.innerHTML = '<textarea readonly rows="3" autocapitalize="off" autocorrect="off" spellcheck="false" style="width:100%;font:12px monospace" data-qm="code"></textarea>' +
-          '<div class="qm-sub">' + Math.round(code.length / 1024 * 10) / 10 + ' KB. Send it to your other device (chat, email, notes) and paste it there with "Paste a code".</div>' +
+          '<div class="qm-sub">' + Math.round(code.length / 1024 * 10) / 10 + ' KB. Send it to your other device and paste it there with "Paste a code". Best via Notes, Mail or AirDrop; chat apps sometimes alter long codes.</div>' +
           (navigator.share ? '<button data-qm="code-share" style="margin-top:6px">Share…</button>' : '');
         var ta = codebox.querySelector('[data-qm=code]'); ta.value = code;
         try { ta.focus(); ta.setSelectionRange(0, code.length); } catch (e) {}
@@ -927,13 +942,21 @@
     };
     el.querySelector('[data-qm=code-paste]').onclick = function () {
       codebox.hidden = false;
-      codebox.innerHTML = '<textarea rows="3" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" style="width:100%;font:12px monospace" placeholder="Paste the code that starts with QM1…" data-qm="code-in"></textarea>' +
-        '<button data-qm="code-apply" style="margin-top:6px">Merge into this device</button>';
+      codebox.innerHTML = '<textarea rows="3" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" style="width:100%;font:12px monospace" placeholder="Paste the code that starts with QM2…" data-qm="code-in"></textarea>' +
+        '<button type="button" data-qm="code-apply" style="margin-top:6px">Merge into this device</button>' +
+        '<div class="qm-msg" data-qm="code-status" style="font-weight:600"></div>';
       var ta = codebox.querySelector('[data-qm=code-in]'); ta.focus();
+      var st = codebox.querySelector('[data-qm=code-status]');
       codebox.querySelector('[data-qm=code-apply]').onclick = function () {
-        syncMsg.textContent = 'Merging…';
-        API.applySyncCode(ta.value).then(function (r) { refreshAfterSync(r, syncText(r)); })
-          .catch(function (e) { syncMsg.textContent = 'Sync failed: ' + e.message; });
+        try { ta.blur(); } catch (e) {}
+        st.textContent = 'Merging…';
+        API.applySyncCode(ta.value).then(function (r) {
+          refreshAfterSync(r, syncText(r));
+          var m = el.querySelector('[data-qm=syncmsg]'); if (m && m.scrollIntoView) m.scrollIntoView({ block: 'center' });
+        }).catch(function (e) {
+          st.textContent = 'Sync failed: ' + e.message; syncMsg.textContent = '';
+          if (st.scrollIntoView) st.scrollIntoView({ block: 'center' });
+        });
       };
     };
 
