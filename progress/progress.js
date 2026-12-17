@@ -218,6 +218,120 @@
   }
 
   var onlineInFlight = null;
+  // ---------- tiny raw-DEFLATE decoder (port of tinf, zlib licence) ----------
+  // Used so a sync code can be read in any browser, even where DecompressionStream('deflate-raw')
+  // is missing or throws (older iPhone Safari).
+  var inflateRaw = (function () {
+    function Tree() { this.table = new Uint16Array(16); this.trans = new Uint16Array(288); }
+    var sltree = new Tree(), sdtree = new Tree();
+    var lengthBits = new Uint8Array(30), lengthBase = new Uint16Array(30);
+    var distBits = new Uint8Array(30), distBase = new Uint16Array(30);
+    var clcidx = new Uint8Array([16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]);
+    function buildBitsBase(bits, base, delta, first) {
+      var i, sum;
+      for (i = 0; i < delta; ++i) bits[i] = 0;
+      for (i = 0; i < 30 - delta; ++i) bits[i + delta] = (i / delta) | 0;
+      for (sum = first, i = 0; i < 30; ++i) { base[i] = sum; sum += 1 << bits[i]; }
+    }
+    buildBitsBase(lengthBits, lengthBase, 4, 3);
+    buildBitsBase(distBits, distBase, 2, 1);
+    lengthBits[28] = 0; lengthBase[28] = 258;
+    (function () {
+      var i;
+      for (i = 0; i < 7; ++i) sltree.table[i] = 0;
+      sltree.table[7] = 24; sltree.table[8] = 152; sltree.table[9] = 112;
+      for (i = 0; i < 24; ++i) sltree.trans[i] = 256 + i;
+      for (i = 0; i < 144; ++i) sltree.trans[24 + i] = i;
+      for (i = 0; i < 8; ++i) sltree.trans[24 + 144 + i] = 280 + i;
+      for (i = 0; i < 112; ++i) sltree.trans[24 + 144 + 8 + i] = 144 + i;
+      for (i = 0; i < 5; ++i) sdtree.table[i] = 0;
+      sdtree.table[5] = 32;
+      for (i = 0; i < 32; ++i) sdtree.trans[i] = i;
+    })();
+    var offs = new Uint16Array(16);
+    function buildTree(t, lengths, off, num) {
+      var i, sum;
+      for (i = 0; i < 16; ++i) t.table[i] = 0;
+      for (i = 0; i < num; ++i) t.table[lengths[off + i]]++;
+      t.table[0] = 0;
+      for (sum = 0, i = 0; i < 16; ++i) { offs[i] = sum; sum += t.table[i]; }
+      for (i = 0; i < num; ++i) if (lengths[off + i]) t.trans[offs[lengths[off + i]]++] = i;
+    }
+    function D(src) { this.s = src; this.i = 0; this.tag = 0; this.bc = 0; this.out = []; this.lt = new Tree(); this.dt = new Tree(); }
+    function bit(d) {
+      if (!d.bc--) { if (d.i >= d.s.length) throw new Error('truncated'); d.tag = d.s[d.i++]; d.bc = 7; }
+      var b = d.tag & 1; d.tag >>>= 1; return b;
+    }
+    function bits(d, num, base) {
+      if (!num) return base;
+      var val = 0;
+      for (var i = 0; i < num; i++) val |= bit(d) << i;
+      return val + base;
+    }
+    function sym(d, t) {
+      var sum = 0, cur = 0, len = 0;
+      do { cur = 2 * cur + bit(d); ++len; sum += t.table[len]; cur -= t.table[len]; } while (cur >= 0 && len < 16);
+      if (len >= 16 && cur >= 0) throw new Error('bad code');
+      return t.trans[sum + cur];
+    }
+    var lens = new Uint8Array(288 + 32);
+    function dynTrees(d) {
+      var hlit = bits(d, 5, 257), hdist = bits(d, 5, 1), hclen = bits(d, 4, 4), i, num, length;
+      for (i = 0; i < 19; ++i) lens[i] = 0;
+      for (i = 0; i < hclen; ++i) lens[clcidx[i]] = bits(d, 3, 0);
+      var codeTree = new Tree();
+      buildTree(codeTree, lens, 0, 19);
+      for (num = 0; num < hlit + hdist;) {
+        var s = sym(d, codeTree);
+        switch (s) {
+          case 16: { var prev = lens[num - 1]; for (length = bits(d, 2, 3); length; --length) lens[num++] = prev; break; }
+          case 17: for (length = bits(d, 3, 3); length; --length) lens[num++] = 0; break;
+          case 18: for (length = bits(d, 7, 11); length; --length) lens[num++] = 0; break;
+          default: lens[num++] = s;
+        }
+      }
+      buildTree(d.lt, lens, 0, hlit);
+      buildTree(d.dt, lens, hlit, hdist);
+    }
+    function block(d, lt, dt) {
+      var out = d.out;
+      for (;;) {
+        var s = sym(d, lt);
+        if (s === 256) return;
+        if (s < 256) out.push(s);
+        else {
+          s -= 257;
+          var length = bits(d, lengthBits[s], lengthBase[s]);
+          var ds = sym(d, dt);
+          var dist = bits(d, distBits[ds], distBase[ds]);
+          var start = out.length - dist;
+          if (start < 0) throw new Error('bad distance');
+          for (var k = 0; k < length; k++) out.push(out[start + k]);
+        }
+      }
+    }
+    function stored(d) {
+      d.bc = 0;  // skip to byte boundary
+      if (d.i + 4 > d.s.length) throw new Error('truncated');
+      var len = d.s[d.i] | (d.s[d.i + 1] << 8);
+      d.i += 4;
+      if (d.i + len > d.s.length) throw new Error('truncated');
+      for (var k = 0; k < len; k++) d.out.push(d.s[d.i++]);
+    }
+    return function (src) {
+      var d = new D(src), last;
+      do {
+        last = bit(d);
+        var type = bits(d, 2, 0);
+        if (type === 0) stored(d);
+        else if (type === 1) block(d, sltree, sdtree);
+        else if (type === 2) { dynTrees(d); block(d, d.lt, d.dt); }
+        else throw new Error('bad block');
+      } while (!last);
+      return new Uint8Array(d.out);
+    };
+  })();
+
   // ---------- small helpers for sync ----------
   function b64encode(bytes) {
     var bin = '';
@@ -460,22 +574,38 @@
 
     // ---------- cross-device sync, no server ----------
     // 1) Sync code: compressed text to copy/paste (or share) to another device. Applying it merges.
+    // Codes are 'QM1z:' (raw deflate) when the browser can compress, else 'QM1j:' (plain). Reading never
+    // depends on browser support: the built-in inflateRaw above decodes 'z' codes everywhere.
     makeSyncCode: function () {
-      var json = API.exportJSON({ compact: true });
-      if (typeof CompressionStream === 'undefined') return Promise.resolve('QM1j:' + b64encode(new TextEncoder().encode(json)));
-      var stream = new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-      return new Response(stream).arrayBuffer().then(function (buf) { return 'QM1z:' + b64encode(new Uint8Array(buf)); });
+      var json;
+      try { json = API.exportJSON({ compact: true }); } catch (e) { return Promise.reject(e); }
+      var plain = function () { return 'QM1j:' + b64encode(new TextEncoder().encode(json)); };
+      try {
+        if (typeof CompressionStream === 'undefined' || !Blob.prototype.stream) return Promise.resolve(plain());
+        // prefer 'deflate-raw'; else 'deflate' (zlib) minus its 2-byte header and 4-byte checksum = the same raw data
+        var cs, strip = false;
+        try { cs = new CompressionStream('deflate-raw'); } catch (e) { cs = new CompressionStream('deflate'); strip = true; }
+        var stream = new Blob([json]).stream().pipeThrough(cs);
+        return new Response(stream).arrayBuffer().then(function (buf) {
+          var bytes = new Uint8Array(buf);
+          if (strip) bytes = bytes.subarray(2, bytes.length - 4);
+          var code = 'QM1z:' + b64encode(bytes);
+          inflateRaw(b64decode(code.slice(5)));  // self-check before handing it out
+          return code;
+        }).catch(plain);
+      } catch (e) { return Promise.resolve(plain()); }
     },
     applySyncCode: function (code) {
       code = String(code || '').replace(/\s+/g, '');
       var m = /^QM1([zj]):(.+)$/.exec(code);
       if (!m) return Promise.reject(new Error('That is not a Quick Math sync code (it should start with QM1).'));
-      var bytes;
-      try { bytes = b64decode(m[2]); } catch (e) { return Promise.reject(new Error('The sync code looks incomplete. Copy all of it.')); }
-      var textP = m[1] === 'j' ? Promise.resolve(new TextDecoder().decode(bytes))
-        : new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
-      return textP.catch(function () { throw new Error('The sync code looks incomplete. Copy all of it.'); })
-        .then(function (t) { return API.importJSON(t, 'sync'); });
+      var text;
+      try {
+        var bytes = b64decode(m[2]);
+        text = new TextDecoder().decode(m[1] === 'z' ? inflateRaw(bytes) : bytes);
+        JSON.parse(text);
+      } catch (e) { return Promise.reject(new Error('The sync code looks incomplete or damaged. Copy all of it again.')); }
+      try { return Promise.resolve(API.importJSON(text, 'sync')); } catch (e) { return Promise.reject(e); }
     },
 
     // 2) Linked sync file (Chrome / Edge desktop): pick a file inside a Google Drive, Dropbox or
@@ -728,7 +858,7 @@
     html += '<h3>Settings and backup</h3><div class="qm-row" style="align-items:center">' +
       '<label>Daily goal <input type="number" min="1" max="20" data-qm="goal" value="' + st.dailyGoal + '"> runs</label>' +
       '<button data-qm="export">Export progress (JSON)</button>' +
-      '<label class="qm-btn">Import progress<input type="file" accept="application/json,.json" data-qm="import" hidden></label>' +
+      '<label class="qm-btn">Import progress<input type="file" accept="application/json,.json,text/plain" data-qm="import" hidden></label>' +
       '<button data-qm="bars">Edit score bars</button>' +
       '<button data-qm="reset" style="color:#c0392b;border-color:#e3a59d">Reset progress</button>' +
       '</div><div class="qm-msg" data-qm="msg"></div><div data-qm="barsbox" hidden></div>' +
@@ -756,24 +886,38 @@
     // sync code
     var codebox = el.querySelector('[data-qm=codebox]');
     el.querySelector('[data-qm=code-make]').onclick = function () {
-      API.makeSyncCode().then(function (code) {
+      var codeP = API.makeSyncCode();
+      // Safari only allows clipboard writes during the click itself, so hand it a promise right away.
+      var clipP = null;
+      try {
+        if (global.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+          clipP = navigator.clipboard.write([new ClipboardItem({ 'text/plain': codeP.then(function (c) { return new Blob([c], { type: 'text/plain' }); }) })])
+            .then(function () { return true; }, function () { return false; });
+        }
+      } catch (e) { clipP = null; }
+      codeP.then(function (code) {
         codebox.hidden = false;
-        codebox.innerHTML = '<textarea readonly rows="3" style="width:100%;font:12px monospace" data-qm="code"></textarea>' +
+        codebox.innerHTML = '<textarea readonly rows="3" autocapitalize="off" autocorrect="off" spellcheck="false" style="width:100%;font:12px monospace" data-qm="code"></textarea>' +
           '<div class="qm-sub">' + Math.round(code.length / 1024 * 10) / 10 + ' KB. Send it to your other device (chat, email, notes) and paste it there with "Paste a code".</div>' +
           (navigator.share ? '<button data-qm="code-share" style="margin-top:6px">Share…</button>' : '');
-        var ta = codebox.querySelector('[data-qm=code]'); ta.value = code; ta.select();
-        var copied = navigator.clipboard ? navigator.clipboard.writeText(code).then(function () { return true; }, function () { return false; }) : Promise.resolve(false);
-        copied.then(function (ok) { syncMsg.textContent = ok ? 'Sync code copied to the clipboard.' : 'Select the code above and copy it.'; });
+        var ta = codebox.querySelector('[data-qm=code]'); ta.value = code;
+        try { ta.focus(); ta.setSelectionRange(0, code.length); } catch (e) {}
+        var copied = (clipP || Promise.resolve(false)).then(function (ok) {
+          if (ok) return true;
+          return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(code).then(function () { return true; }, function () { return false; }) : false;
+        });
+        copied.then(function (ok) { syncMsg.textContent = ok ? 'Sync code copied to the clipboard.' : 'Copy the whole code above (tap it, Select All, Copy), or use Share.'; });
         var sh = codebox.querySelector('[data-qm=code-share]');
         if (sh) sh.onclick = function () { navigator.share({ title: 'Quick Math sync code', text: code }).catch(function () {}); };
       }).catch(function (e) { syncMsg.textContent = 'Could not make a sync code: ' + e.message; });
     };
     el.querySelector('[data-qm=code-paste]').onclick = function () {
       codebox.hidden = false;
-      codebox.innerHTML = '<textarea rows="3" style="width:100%;font:12px monospace" placeholder="Paste the code that starts with QM1…" data-qm="code-in"></textarea>' +
+      codebox.innerHTML = '<textarea rows="3" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" style="width:100%;font:12px monospace" placeholder="Paste the code that starts with QM1…" data-qm="code-in"></textarea>' +
         '<button data-qm="code-apply" style="margin-top:6px">Merge into this device</button>';
       var ta = codebox.querySelector('[data-qm=code-in]'); ta.focus();
       codebox.querySelector('[data-qm=code-apply]').onclick = function () {
+        syncMsg.textContent = 'Merging…';
         API.applySyncCode(ta.value).then(function (r) { refreshAfterSync(r, syncText(r)); })
           .catch(function (e) { syncMsg.textContent = 'Sync failed: ' + e.message; });
       };
