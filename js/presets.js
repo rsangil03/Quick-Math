@@ -1,0 +1,69 @@
+/* Quick Math Training: built-in levels and firm-style test simulations.
+   Bars ("competitive score") are candidate-reported or guesses; every bar can be edited in the app. */
+(function () {
+  'use strict';
+  var QM = (window.QM = window.QM || {});
+
+  var BASE = {
+    addMin: 2, addMax: 100, mulAMin: 2, mulAMax: 12, mulBMin: 2, mulBMax: 100,
+    mode: 'time', seconds: 120, count: 80,
+    answer: 'typed', choices: 4,
+    penalty: false, allowSkip: false, autoAdvance: false, feedback: true, review: false
+  };
+  function S(over) { var o = {}, k; for (k in BASE) o[k] = BASE[k]; for (k in over) o[k] = over[k]; return o; }
+  QM.BASE_SETTINGS = BASE;
+  QM.mergeSettings = S;
+
+  var EXAM_MIX = { add: 3, sub: 3, mul: 3, div: 2, dec: 3, frac: 2, miss: 2 };
+
+  QM.PRESETS = [
+    // ---- practice levels ----
+    { id: 'lvl1', group: 'levels', name: 'Level 1 · Foundations', bar: 45,
+      desc: 'Add and subtract 2–50, times tables to 12 × 12. Two minutes, typed.',
+      settings: S({ ops: { add: 1, sub: 1, mul: 1, div: 1 }, addMax: 50, mulBMax: 12, review: true }) },
+    { id: 'zetamac', group: 'levels', name: 'Level 2 · Zetamac classic', bar: 60,
+      desc: 'The usual free benchmark: add/subtract 2–100, 2–12 × 2–100, division in reverse. Two minutes.',
+      settings: S({ ops: { add: 1, sub: 1, mul: 1, div: 1 } }) },
+    { id: 'lvl3', group: 'levels', name: 'Level 3 · Advanced', bar: 35,
+      desc: 'Three-digit add/subtract, 2-digit × 2-digit, decimals. Two minutes.',
+      settings: S({ ops: { add: 1, sub: 1, mul: 1, div: 1, dec: 1 }, addMin: 10, addMax: 999, mulAMin: 11, mulAMax: 30, mulBMin: 11, mulBMax: 99, review: true }) },
+    { id: 'lvl4', group: 'levels', name: 'Level 4 · Expert mix', bar: 30,
+      desc: 'Everything: decimals, fractions, percentages and missing operands. Three minutes. Fractions can be typed as 5/12.',
+      settings: S({ seconds: 180, ops: { add: 1, sub: 1, mul: 1, div: 1, dec: 1, frac: 1, pct: 1, miss: 1 }, addMin: 10, addMax: 999, mulAMin: 6, mulAMax: 30, mulBMin: 11, mulBMax: 99, review: true }) },
+
+    // ---- firm-style simulations ----
+    { id: 'optiver80', group: 'firms', exam: true, name: 'Optiver 80 in 8', bar: 65,
+      desc: '80 questions in 8 minutes. Integers, decimals, fractions, missing operands. 4 options, no skipping, +1 / −1.',
+      settings: S({ mode: 'count', count: 80, seconds: 480, answer: 'mc', choices: 4, penalty: true, autoAdvance: false, feedback: false,
+        ops: EXAM_MIX, addMin: 10, addMax: 999, mulAMin: 2, mulAMax: 20, mulBMin: 10, mulBMax: 99 }) },
+    { id: 'akuna80', group: 'firms', exam: true, name: 'Akuna 80 in 8 (typed)', bar: 65,
+      desc: '80 questions in 8 minutes, typed answers. +1 right, −1 wrong, 0 skipped (Tab skips).',
+      settings: S({ mode: 'count', count: 80, seconds: 480, penalty: true, allowSkip: true, autoAdvance: false, feedback: false,
+        ops: { add: 3, sub: 3, mul: 3, div: 2, dec: 3 }, addMin: 10, addMax: 999, mulAMin: 2, mulAMax: 20, mulBMin: 10, mulBMax: 99 }) },
+    { id: 'flow60', group: 'firms', exam: true, name: 'Flow Traders 60 in 6', bar: 49,
+      desc: '60 questions in 6 minutes. Integers, decimals, fractions, missing values. 4 options, no skipping, +1 / −1.',
+      settings: S({ mode: 'count', count: 60, seconds: 360, answer: 'mc', choices: 4, penalty: true, autoAdvance: false, feedback: false,
+        ops: EXAM_MIX, addMin: 10, addMax: 999, mulAMin: 2, mulAMax: 20, mulBMin: 10, mulBMax: 99 }) },
+    { id: 'flowseq', group: 'firms', exam: true, name: 'Flow Traders sequences', bar: 18,
+      desc: '26 number sequences in 25 minutes, find the next term. 4 options, +1 / −1. Target score is a guess.',
+      settings: S({ mode: 'count', count: 26, seconds: 1500, answer: 'mc', choices: 4, penalty: true, autoAdvance: false, feedback: false, ops: { seq: 1 } }) },
+    { id: 'maven', group: 'firms', exam: true, name: 'Maven-style numerical', bar: 40,
+      desc: 'About 50 questions in 5 minutes with percentages and fractions, typed, no penalty. Format reportedly changing; target is a placeholder.',
+      settings: S({ mode: 'count', count: 50, seconds: 300, allowSkip: true, autoAdvance: false, feedback: false,
+        ops: { add: 2, sub: 2, mul: 2, div: 2, dec: 2, frac: 2, pct: 3 }, addMin: 10, addMax: 999, mulAMin: 2, mulAMax: 20, mulBMin: 10, mulBMax: 99 }) },
+    { id: 'imcseq', group: 'firms', exam: true, name: 'IMC sequences', bar: 16,
+      desc: '24 number sequences in 18 minutes. 5 options, no penalty.',
+      settings: S({ mode: 'count', count: 24, seconds: 1080, answer: 'mc', choices: 5, autoAdvance: false, feedback: false, ops: { seq: 1 } }) }
+  ];
+
+  // Quick-fill difficulty levels for the custom builder.
+  QM.DIFFICULTY = {
+    1: { label: 'Easy', addMin: 2, addMax: 50, mulAMin: 2, mulAMax: 12, mulBMin: 2, mulBMax: 12 },
+    2: { label: 'Medium', addMin: 2, addMax: 100, mulAMin: 2, mulAMax: 12, mulBMin: 2, mulBMax: 100 },
+    3: { label: 'Hard', addMin: 10, addMax: 999, mulAMin: 11, mulAMax: 30, mulBMin: 11, mulBMax: 99 },
+    4: { label: 'Expert', addMin: 100, addMax: 9999, mulAMin: 11, mulAMax: 99, mulBMin: 11, mulBMax: 99 }
+  };
+
+  QM.EXAM_TIP = 'A fast heartbeat before a test is your body getting ready to perform. Use it. ' +
+    'In a +1 / −1 test a wrong answer costs more than a skip: if you are guessing blind, move on.';
+})();

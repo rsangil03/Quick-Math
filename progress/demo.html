@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quick Math – progress demo</title>
+<style>
+  body{font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px;background:#f6f7f9;color:#1d2330}
+  @media (prefers-color-scheme:dark){body{background:#12151b;color:#e5e7eb}}
+  .play{text-align:center;padding:28px;border-radius:12px;background:rgba(127,127,127,.08);margin:16px 0}
+  .q{font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;margin:8px 0}
+  input.ans{font-size:28px;width:180px;text-align:center;padding:6px;border-radius:8px;border:1px solid #9ca3af}
+  select,button{font:inherit;padding:6px 12px;border-radius:8px}
+  .hud{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;color:#6b7280}
+  .note{color:#6b7280;font-size:13px}
+</style>
+</head>
+<body>
+<h1>Quick Math</h1>
+<p class="note">Minimal drill used to test the progress layer. Correct answers advance automatically; press Enter to submit a wrong answer (counts against net-scored tests).</p>
+
+<div>
+  <select id="preset">
+    <option value="zetamac">Zetamac style · 120 s · score = correct</option>
+    <option value="optiver80">Optiver 80 in 8 · net score</option>
+    <option value="flow60">Flow Traders 60 in 6 · net score</option>
+    <option value="sprint30">Custom sprint · 30 s</option>
+  </select>
+  <button id="start">Start</button>
+</div>
+
+<div class="play" id="play" hidden>
+  <div class="hud"><span id="time"></span><span id="count"></span></div>
+  <div class="q" id="q"></div>
+  <input class="ans" id="ans" inputmode="numeric" autocomplete="off">
+</div>
+
+<div id="result"></div>
+<h2>Your progress</h2>
+<div id="progress"></div>
+
+<script src="progress.js"></script>
+<script>
+const P = {
+  zetamac:   { dur: 120, scoring: 'correct', max: Infinity },
+  optiver80: { dur: 480, scoring: 'net', max: 80 },
+  flow60:    { dur: 360, scoring: 'net', max: 60 },
+  sprint30:  { dur: 30,  scoring: 'correct', max: Infinity, label: 'Sprint 30 s' }
+};
+const $ = id => document.getElementById(id);
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+function gen() {
+  const t = ['add', 'sub', 'mul', 'div'][rnd(0, 3)];
+  let a, b;
+  if (t === 'add') { a = rnd(2, 100); b = rnd(2, 100); return { t, p: `${a} + ${b}`, x: a + b }; }
+  if (t === 'sub') { a = rnd(2, 100); b = rnd(2, 100); return { t, p: `${a + b} − ${a}`, x: b }; }
+  if (t === 'mul') { a = rnd(2, 12); b = rnd(2, 100); return { t, p: `${a} × ${b}`, x: a * b }; }
+  a = rnd(2, 12); b = rnd(2, 100); return { t, p: `${a * b} ÷ ${a}`, x: b };
+}
+let run = null;
+function next() { run.cur = gen(); run.shown = performance.now(); $('q').textContent = run.cur.p; $('ans').value = ''; $('count').textContent = `${run.correct} right · ${run.wrong} wrong`; }
+function answer(ok) {
+  run.questions.push({ prompt: run.cur.p, answer: run.cur.x, given: +$('ans').value, ms: Math.round(performance.now() - run.shown), ok, type: run.cur.t });
+  ok ? run.correct++ : run.wrong++;
+  if (run.questions.length >= run.cfg.max) return finish();
+  next();
+}
+function finish() {
+  clearInterval(run.timer);
+  $('play').hidden = true;
+  const res = QMProgress.recordSession({
+    presetId: run.id, label: run.cfg.label, durationSec: run.cfg.dur, scoring: run.cfg.scoring,
+    correct: run.correct, wrong: run.wrong, questions: run.questions, startedAt: run.startedAt
+  });
+  QMProgress.renderResult($('result'), res);
+  QMProgress.renderDashboard($('progress'));
+  run = null;
+}
+$('start').onclick = () => {
+  const id = $('preset').value, cfg = P[id];
+  run = { id, cfg, correct: 0, wrong: 0, questions: [], startedAt: Date.now(), end: Date.now() + cfg.dur * 1000 };
+  $('result').innerHTML = ''; $('play').hidden = false; next(); $('ans').focus();
+  const tick = () => { const s = Math.max(0, Math.ceil((run.end - Date.now()) / 1000)); $('time').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (s <= 0) finish(); };
+  tick(); run.timer = setInterval(tick, 250);
+};
+$('ans').addEventListener('input', () => { if (run && $('ans').value !== '' && +$('ans').value === run.cur.x) answer(true); });
+$('ans').addEventListener('keydown', e => { if (e.key === 'Enter' && run && $('ans').value !== '') answer(+$('ans').value === run.cur.x); });
+QMProgress.renderDashboard($('progress'));
+</script>
+</body>
+</html>
