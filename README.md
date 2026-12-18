@@ -41,6 +41,8 @@ Optional online sync between devices: run `python3 server/sync_server.py` (it al
 
 Typed: type the answer and press Enter (auto-advance can be switched on in Custom). Multiple choice: keys 1–5. Tab skips when allowed. Esc quits.
 
+On phones and tablets typed answers use the app's own keypad (0–9, −, /, ., delete, Enter), so the system keyboard never opens. The `/` key is greyed out in drills without fractions or sequences, and letter sequences still use the phone keyboard. To use the phone keyboard everywhere, tap "Keyboard: app keypad" on the screen before a run; the choice is saved on that device.
+
 ## Your data
 
 Saved in the browser's localStorage (keys starting with `qm.`). Use Progress → Export to save a JSON backup and Import to restore it on another computer or after moving to a server.

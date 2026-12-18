@@ -2,6 +2,8 @@
 (function () {
   'use strict';
   var QM = window.QM;
+  // touch screen (phone, tablet): the app keypad replaces the system keyboard
+  var touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   var P = window.QMProgress || null; // ranks, bests, streaks, history, backup (progress/progress.js)
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
@@ -74,6 +76,7 @@
     $$('.view').forEach(function (v) { v.hidden = v.id !== 'view-' + view; });
     $$('.nav button').forEach(function (b) { b.classList.toggle('active', b.dataset.view === view); });
     document.body.classList.toggle('running', view === 'run');
+    if (view !== 'run') document.body.classList.remove('kp-on');
     if (view === 'home') renderHome();
     if (view === 'custom') renderCustom();
     if (view === 'progress') renderProgress();
@@ -224,6 +227,7 @@
     if (p.exam) html += '<p class="tip">' + esc(QM.EXAM_TIP) + '</p>';
     html += '<p class="keys">' + (s.answer === 'mc' ? 'Answer with keys 1–' + s.choices + ' or click.' : (s.autoAdvance ? 'Type the answer; a right answer moves on by itself. Enter submits.' : 'Type the answer and press Enter.')) +
       (s.allowSkip ? ' Tab skips.' : '') + ' Esc quits.' + (hasFrac(s) && s.answer !== 'mc' ? ' Type fractions as 5/12.' : '') + '</p>';
+    if (touch && s.answer !== 'mc') html += '<p class="kp-pref">Keyboard: <button class="link" id="kp-toggle">' + (kpPref() === 'app' ? 'app keypad' : 'phone keyboard') + '</button> <small>(tap to switch)</small></p>';
     html += '<div class="actions"><button class="primary" id="go">Start (Enter)</button><button id="back">Back</button></div></div>';
     $('#view-ready').innerHTML = html;
     show('ready');
@@ -243,6 +247,8 @@
       n: 0, correct: 0, wrong: 0, skipped: 0, log: [], q: null, qStart: 0,
       best: (p.id === 'review' || p.unranked) ? null : bestOf(p.id), total: s.seconds * 1000
     };
+    var items = (p.queue || []).concat(run.reviewPool.map(function (m) { return m.q; }));
+    run.kpSlash = s.ops.frac > 0 || s.ops.seq > 0 || items.some(function (q) { return q.kind === 'frac' || q.cat === 'seq'; });
     show('run');
     $('#run-name').textContent = p.name;
     run.start = performance.now();
@@ -276,14 +282,17 @@
         return '<button class="opt" data-opt="' + i + '"><kbd>' + (i + 1) + '</kbd> ' + esc(o) + '</button>';
       }).join('') + '</div>';
     } else {
-      // iPhone number pads have no '/' or '−', so fractions and sequences get the text keyboard
-      var mode = (q.kind === 'frac' || hasFrac(s) || s.ops.seq > 0) ? 'text' : 'decimal';
-      area.innerHTML = '<form id="ans-form" class="ans-form" autocomplete="off">' +
-        '<input id="ans" class="ans" data-qn="' + run.n + '" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="' + mode + '">' +
+      // On touch screens the app's own keypad replaces the phone keyboard (letter answers excepted).
+      // Otherwise: iPhone number pads have no '/' or '−', so fractions and sequences get the text keyboard.
+      var kp = kpActive(q);
+      var mode = kp ? 'none' : (q.kind === 'text' || q.kind === 'frac' || hasFrac(s) || s.ops.seq > 0) ? 'text' : 'decimal';
+      area.innerHTML = '<form id="ans-form" class="ans-form' + (kp ? ' kp' : '') + '" autocomplete="off">' +
+        '<input id="ans" class="ans" data-qn="' + run.n + '" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="' + mode + '"' + (kp ? ' readonly tabindex="-1"' : '') + '>' +
         '<button type="submit" id="ans-go" class="primary">Enter ↵</button></form>' +
-        (s.allowSkip ? '<button id="skip" class="ghost">Skip (Tab)</button>' : '');
-      $('#ans').focus();
+        (s.allowSkip ? '<button id="skip" class="ghost">Skip' + (kp ? '' : ' (Tab)') + '</button>' : '');
+      if (!kp) $('#ans').focus();
     }
+    showKeypad(s.answer !== 'mc' && kpActive(q));
     updateHud();
   }
   function answer(given, ok, skipped) {
@@ -492,6 +501,51 @@
     openReady({ id: 'custom', name: 'Custom drill', settings: s });
   });
 
+  // ---------- on-screen keypad (touch screens) ----------
+  // Built in HTML so it follows the app's style; the phone keyboard never opens. The choice is
+  // kept per device outside the qm.* keys, like the theme, so it is not synced or exported.
+  function kpPref() { try { return localStorage.getItem('quickmath.keypad') || 'app'; } catch (e) { return 'app'; } }
+  function kpActive(q) { return touch && kpPref() === 'app' && !!run && run.s.answer !== 'mc' && q.kind !== 'text'; }
+  function showKeypad(on) {
+    var pad = $('#keypad');
+    pad.hidden = !on;
+    document.body.classList.toggle('kp-on', on);
+    if (on) $('[data-k="/"]', pad).disabled = !run.kpSlash;
+  }
+  function kpPress(k) {
+    var inp = $('#ans');
+    if (!run || !inp || !inp.readOnly) return;
+    if (k === 'enter') return submitTyped();
+    var v = inp.value;
+    if (k === 'back') v = v.slice(0, -1);
+    else if (k === '−') v = v.charAt(0) === '-' ? v.slice(1) : '-' + v; // sign toggles, wherever the cursor is
+    else if (v.length < 14) v += k;
+    inp.value = v;
+    inp.classList.remove('invalid');
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  (function () {
+    var pad = document.getElementById('keypad'), held = null, rep = null;
+    function release() { if (held) held.classList.remove('down'); held = null; clearTimeout(rep); }
+    pad.addEventListener('pointerdown', function (e) {
+      var b = e.target.closest('button[data-k]');
+      e.preventDefault(); // no focus change, no text selection, no double-tap zoom
+      if (!b || b.disabled) return;
+      release();
+      held = b; b.classList.add('down');
+      kpPress(b.dataset.k);
+      if (b.dataset.k === 'back') rep = setTimeout(function again() { kpPress('back'); rep = setTimeout(again, 70); }, 450);
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (t) { pad.addEventListener(t, release); });
+    pad.addEventListener('click', function (e) { e.preventDefault(); });
+    pad.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  })();
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('#kp-toggle')) return;
+    try { localStorage.setItem('quickmath.keypad', kpPref() === 'app' ? 'system' : 'app'); } catch (err) { /* ignore */ }
+    e.target.textContent = kpPref() === 'app' ? 'app keypad' : 'phone keyboard';
+  });
+
   // Typed answers: Enter on a keyboard, the on-screen Enter button, or the iPhone keyboard's
   // Done / tick (which only blurs the field and fires 'change') all submit once per question.
   function submitTyped() {
@@ -514,7 +568,6 @@
   });
   // only on touch screens: the iPhone tick/Done just closes the keyboard (fires 'change');
   // on a computer, leaving the window must not submit a half-typed answer
-  var touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   document.addEventListener('change', function (e) {
     if (touch && e.target.id === 'ans') submitTyped();
   });
@@ -532,6 +585,11 @@
         var i = parseInt(e.key, 10) - 1;
         if (i >= 0 && i < run.q.options.length) { e.preventDefault(); var o = run.q.options[i]; answer(o, o === run.q.answer); }
         return;
+      }
+      var inp = $('#ans');
+      if (inp && inp.readOnly && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        var k = e.key === 'Backspace' ? 'back' : e.key === 'Enter' ? 'enter' : e.key === '-' ? '−' : e.key === ',' ? '.' : e.key;
+        if (/^([0-9.\/−]|back|enter)$/.test(k)) { e.preventDefault(); kpPress(k); }
       }
       return; // typed answers go through the form submit below
 

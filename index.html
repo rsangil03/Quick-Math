@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Quick Math Training</title>
 <meta name="theme-color" content="#1e1d1a">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -13,7 +13,7 @@
   try { document.documentElement.dataset.theme = localStorage.getItem('quickmath.theme') || 'dark'; }
   catch (e) { document.documentElement.dataset.theme = 'dark'; }
 </script>
-<link rel="stylesheet" href="css/style.css?v=2026-12-18.14">
+<link rel="stylesheet" href="css/style.css?v=2026-12-19.1">
 </head>
 <body>
 <header class="top">
@@ -52,6 +52,12 @@
       <div id="q-review" class="review-tag" hidden>Past mistake</div>
       <div id="q-text" class="q-text"></div>
       <div id="answer-area"></div>
+    </div>
+    <div id="keypad" class="keypad" hidden aria-label="Keypad">
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button><button data-k="back" class="fn" aria-label="Delete">⌫</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button><button data-k="−" class="fn" aria-label="Minus">−</button>
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="/" class="fn" aria-label="Fraction bar">/</button>
+      <button data-k="." class="fn" aria-label="Decimal point">.</button><button data-k="0">0</button><button data-k="enter" class="enter">Enter ↵</button>
     </div>
   </section>
 
@@ -241,9 +247,9 @@
 
 <footer class="foot">Progress is saved in this browser. Use Progress → Export to back it up or move it to another device.</footer>
 
-<script src="progress/progress.js?v=2026-12-18.14"></script>
-<script src="js/generators.js?v=2026-12-18.14"></script>
-<script src="js/presets.js?v=2026-12-18.14"></script>
-<script src="js/app.js?v=2026-12-18.14"></script>
+<script src="progress/progress.js?v=2026-12-19.1"></script>
+<script src="js/generators.js?v=2026-12-19.1"></script>
+<script src="js/presets.js?v=2026-12-19.1"></script>
+<script src="js/app.js?v=2026-12-19.1"></script>
 </body>
 </html>

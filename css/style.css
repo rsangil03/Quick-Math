@@ -205,3 +205,27 @@ html[data-theme] .qm-p .qm-pb { border-radius: 2px; background: var(--accent-sof
   .q-card { margin-top: 8vh; }
   .hud { gap: 12px; font-size: .82rem; }
 }
+
+/* on-screen keypad (touch screens): ruled like the answer sheet, digits in mono, fixed to the bottom */
+.keypad { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(4, 1fr);
+  max-width: 520px; margin: 0 auto; background: var(--panel); border-top: 2px solid var(--rule);
+  padding-bottom: env(safe-area-inset-bottom); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.keypad button { height: clamp(52px, 8.4vh, 68px); border: 0; border-radius: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  background: transparent; font: 500 1.6rem var(--mono); color: var(--text); padding: 0; transition: background .08s, transform .08s; }
+.keypad button:nth-child(4n) { border-right: 0; }
+.keypad button.fn { color: var(--muted); font-size: 1.45rem; background: var(--panel-2); }
+.keypad button.enter { grid-column: span 2; border-right: 0; background: var(--text); color: var(--bg); font: 600 1.1rem var(--sans); letter-spacing: .02em; }
+.keypad button:hover { background: transparent; }
+.keypad button.fn:hover { background: var(--panel-2); }
+.keypad button.enter:hover { background: var(--text); }
+.keypad button.down { background: var(--accent-soft); transform: translateY(1px) scale(.97); }
+.keypad button.fn.down { background: var(--chip); color: var(--text); }
+.keypad button.enter.down { background: var(--accent); color: var(--accent-ink); }
+.keypad button:disabled { color: var(--line); cursor: default; }
+body.kp-on main { padding-bottom: calc(4 * clamp(52px, 8.4vh, 68px) + 24px + env(safe-area-inset-bottom)); }
+body.kp-on .q-card { margin-top: 4vh; }
+.ans-form.kp #ans-go { display: none; }
+.ans-form.kp .ans { border-bottom-color: var(--accent); caret-color: transparent; pointer-events: none; }
+.ans-form.kp .ans.invalid { border-bottom-color: var(--bad); }
+.kp-pref { color: var(--muted); font-size: .9rem; }
+.kp-pref small { color: var(--muted); }
