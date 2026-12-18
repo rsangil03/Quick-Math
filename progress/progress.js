@@ -24,7 +24,7 @@
 
   var KEY = 'qm.progress.v1';
   var VERSION = 1;
-  var BUILD = '2026-12-17.4';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
+  var BUILD = '2026-12-18.1';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
   var MAX_SESSIONS = 3000;          // history cap
   var KEEP_QUESTIONS_FOR = 60;      // keep per-question detail only for the latest N runs (storage size)
 
@@ -607,9 +607,12 @@
     },
     applySyncCode: function (code) {
       // drop spaces, line breaks and invisible marks that chat apps add
-      code = String(code || '').replace(/[^A-Za-z0-9+\/=_.:-]/g, '');
+      var raw = String(code || '');
+      code = raw.replace(/[^A-Za-z0-9+\/=_.:-]/g, '');
+      if (!code) return Promise.reject(new Error('The box is empty. Long-press inside it and choose Paste, then press Merge.'));
       var start = code.search(/QM[12][zj]:/);
-      if (start < 0) return Promise.reject(new Error('That is not a Quick Math sync code (it should start with QM2).'));
+      if (start < 0) return Promise.reject(new Error('That is not a Quick Math sync code (it should start with QM2). The box has ' +
+        raw.length + ' characters starting with "' + raw.trim().slice(0, 12) + '".'));
       code = code.slice(start);
       var m = /^QM([12])([zj]):([A-Za-z0-9+\/=_-]+)(?:\.([0-9a-f]{8}))?$/.exec(code);
       var damaged = new Error('The code was changed on the way (chat apps like WhatsApp can alter long codes). Send it with Share → Notes, Mail or AirDrop, or as a file with Export/Import.');
@@ -942,11 +945,19 @@
     };
     el.querySelector('[data-qm=code-paste]').onclick = function () {
       codebox.hidden = false;
-      codebox.innerHTML = '<textarea rows="3" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" style="width:100%;font:12px monospace" placeholder="Paste the code that starts with QM2…" data-qm="code-in"></textarea>' +
+      codebox.innerHTML = '<textarea rows="3" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" style="width:100%;font:12px monospace" placeholder="Long-press here and choose Paste (the code starts with QM2…)" data-qm="code-in"></textarea>' +
         '<button type="button" data-qm="code-apply" style="margin-top:6px">Merge into this device</button>' +
         '<div class="qm-msg" data-qm="code-status" style="font-weight:600"></div>';
       var ta = codebox.querySelector('[data-qm=code-in]'); ta.focus();
       var st = codebox.querySelector('[data-qm=code-status]');
+      // Try to fill the box from the clipboard (Safari shows a small "Paste" bubble to allow it).
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          navigator.clipboard.readText().then(function (t) {
+            if (t && /QM[12][zj]:/.test(t) && !ta.value) { ta.value = t; st.textContent = 'Code pasted from the clipboard. Press Merge.'; }
+          }, function () {});
+        }
+      } catch (e) {}
       codebox.querySelector('[data-qm=code-apply]').onclick = function () {
         try { ta.blur(); } catch (e) {}
         st.textContent = 'Merging…';

@@ -261,8 +261,11 @@
         return '<button class="opt" data-opt="' + i + '"><kbd>' + (i + 1) + '</kbd> ' + esc(o) + '</button>';
       }).join('') + '</div>';
     } else {
-      var mode = (q.kind === 'frac' || hasFrac(s)) ? 'text' : 'decimal';
-      area.innerHTML = '<input id="ans" class="ans" autocomplete="off" autocorrect="off" spellcheck="false" inputmode="' + mode + '">' +
+      // iPhone number pads have no '/' or '−', so fractions and sequences get the text keyboard
+      var mode = (q.kind === 'frac' || hasFrac(s) || s.ops.seq > 0) ? 'text' : 'decimal';
+      area.innerHTML = '<form id="ans-form" class="ans-form" autocomplete="off">' +
+        '<input id="ans" class="ans" data-qn="' + run.n + '" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" inputmode="' + mode + '">' +
+        '<button type="submit" id="ans-go" class="primary">Enter ↵</button></form>' +
         (s.allowSkip ? '<button id="skip" class="ghost">Skip (Tab)</button>' : '');
       $('#ans').focus();
     }
@@ -440,6 +443,33 @@
     openReady({ id: 'custom', name: 'Custom drill', settings: s });
   });
 
+  // Typed answers: Enter on a keyboard, the on-screen Enter button, or the iPhone keyboard's
+  // Done / tick (which only blurs the field and fires 'change') all submit once per question.
+  function submitTyped() {
+    var inp = $('#ans');
+    if (!run || !inp || +inp.dataset.qn !== run.n) return;
+    var v = inp.value;
+    if (v.trim() === '') { inp.focus(); return; }
+    if (QM.parseAnswer(v) === null) { inp.classList.add('invalid'); inp.focus(); return; }
+    inp.dataset.qn = '-1';
+    answer(v, QM.check(run.q, v));
+  }
+  document.addEventListener('submit', function (e) {
+    if (e.target.id !== 'ans-form') return;
+    e.preventDefault();
+    submitTyped();
+  });
+  // keep the keyboard open on phones: tapping the Enter button must not blur the field first
+  document.addEventListener('mousedown', function (e) {
+    if (e.target.closest && e.target.closest('#ans-go')) e.preventDefault();
+  });
+  // only on touch screens: the iPhone tick/Done just closes the keyboard (fires 'change');
+  // on a computer, leaving the window must not submit a half-typed answer
+  var touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  document.addEventListener('change', function (e) {
+    if (touch && e.target.id === 'ans') submitTyped();
+  });
+
   document.addEventListener('input', function (e) {
     if (e.target.id !== 'ans' || !run || !run.s.autoAdvance) return;
     if (QM.check(run.q, e.target.value)) answer(e.target.value, true);
@@ -454,13 +484,8 @@
         if (i >= 0 && i < run.q.options.length) { e.preventDefault(); var o = run.q.options[i]; answer(o, o === run.q.answer); }
         return;
       }
-      if (e.key === 'Enter' && e.target.id === 'ans') {
-        var v = e.target.value;
-        if (v.trim() === '') return;
-        if (QM.parseAnswer(v) === null) { e.target.classList.add('invalid'); return; }
-        answer(v, QM.check(run.q, v));
-      }
-      return;
+      return; // typed answers go through the form submit below
+
     }
     if (e.key === 'Enter' && (current === 'ready' || current === 'results') && document.activeElement.tagName !== 'INPUT') {
       if (current === 'results' && Date.now() - resultsAt < 800) { e.preventDefault(); return; }

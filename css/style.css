@@ -102,6 +102,8 @@ td.bad { color: var(--bad); }
 .ans { font-size: 2rem; width: min(280px, 100%); text-align: center; padding: 10px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); font-variant-numeric: tabular-nums; outline: none; }
 .ans:focus { border-color: var(--accent); }
 .ans.invalid { border-color: var(--bad); }
+.ans-form { display: flex; gap: 10px; justify-content: center; align-items: stretch; flex-wrap: wrap; }
+.ans-form .primary { font-size: 1.2rem; padding: 10px 22px; border-radius: 12px; }
 #skip { display: block; margin: 14px auto 0; }
 .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
 .opt { font-size: 1.35rem; padding: 14px; font-variant-numeric: tabular-nums; }
