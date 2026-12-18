@@ -197,10 +197,10 @@
   var pending = null, resultsAt = 0;
   function openReady(p) {
     pending = p;
-    var s = p.settings, best = p.id === 'review' ? null : bestOf(p.id);
-    var r = P && p.id !== 'review' ? P.getRank(p.id) : null;
+    var s = p.settings, best = (p.id === 'review' || p.unranked) ? null : bestOf(p.id);
+    var r = P && p.id !== 'review' && !p.unranked ? P.getRank(p.id) : null;
     var html = '<div class="ready"><h2>' + esc(p.name) + '</h2><p>' + esc(p.desc || describe(s)) + '</p>';
-    if (p.id !== 'review') {
+    if (p.id !== 'review' && !p.unranked) {
       html += '<div class="stats">' +
         '<div><span>Target</span><b>' + esc(barFor(p)) + '</b></div>' +
         '<div><span>Your best</span><b>' + (best != null ? best : '–') + '</b></div>' +
@@ -227,7 +227,7 @@
     run = {
       p: p, s: s, gen: gen, reviewPool: cats ? dueMistakes(cats).slice(0, 15) : [],
       n: 0, correct: 0, wrong: 0, skipped: 0, log: [], q: null, qStart: 0,
-      best: p.id === 'review' ? null : bestOf(p.id), total: s.seconds * 1000
+      best: (p.id === 'review' || p.unranked) ? null : bestOf(p.id), total: s.seconds * 1000
     };
     show('run');
     $('#run-name').textContent = p.name;
@@ -324,7 +324,7 @@
     if (P && (r.correct + r.wrong) > 0) {
       result = P.recordSession({
         presetId: p.id, label: p.name, durationSec: r.s.seconds, correct: r.correct, wrong: r.wrong,
-        scoring: scoringOf(r.s), bar: p.id === 'review' ? undefined : barFor(p), unranked: p.id === 'review',
+        scoring: scoringOf(r.s), bar: (p.id === 'review' || p.unranked) ? undefined : barFor(p), unranked: p.id === 'review' || !!p.unranked,
         startedAt: r.startedAt,
         questions: r.log.filter(function (x) { return !x.skipped; }).map(function (x) {
           return { prompt: x.prompt, answer: x.answer, given: x.given, ms: x.ms, ok: x.ok, tag: x.tag };
@@ -391,6 +391,25 @@
   }
 
   // ---------- events ----------
+  // focused 2-minute drills launched from the Tricks page (practice only, not ranked)
+  var DRILLS = {
+    add: { name: 'Drill: 3-digit add & subtract', s: { ops: { add: 1, sub: 1 }, addMin: 100, addMax: 999 } },
+    mul2: { name: 'Drill: 2-digit multiplication', s: { ops: { mul: 1 }, mulAMin: 11, mulAMax: 99, mulBMin: 11, mulBMax: 99 } },
+    div: { name: 'Drill: division', s: { ops: { div: 1 }, mulAMin: 3, mulAMax: 25, mulBMin: 11, mulBMax: 99 } },
+    dec: { name: 'Drill: decimals', s: { ops: { dec: 1 } } },
+    frac: { name: 'Drill: fractions', s: { ops: { frac: 1 } } },
+    pct: { name: 'Drill: percentages', s: { ops: { pct: 1 } } },
+    mc: { name: 'Drill: multiple choice with penalty', s: { ops: { add: 2, sub: 2, mul: 2, div: 1, dec: 2, frac: 1, miss: 2 }, addMin: 10, addMax: 999, mulAMin: 2, mulAMax: 20, mulBMin: 10, mulBMax: 99, answer: 'mc', penalty: true } },
+    seq: { name: 'Drill: number sequences', s: { ops: { seq: 1 }, seconds: 300 } },
+    mixed: { name: 'Drill: everything mixed', s: { ops: { add: 1, sub: 1, mul: 1, div: 1, dec: 1, frac: 1, pct: 1, miss: 1 }, addMin: 10, addMax: 999, mulAMin: 2, mulAMax: 20, mulBMin: 10, mulBMax: 99, seconds: 180 } }
+  };
+  function startDrill(k) {
+    var d = DRILLS[k]; if (!d) return;
+    var s = QM.mergeSettings(d.s); if (!d.s.seconds) s.seconds = 120; s.review = true;
+    openReady({ id: 'drill-' + k, name: d.name, unranked: true, settings: s,
+      desc: describe(s) + ' Practice only: not counted for ranks.' });
+  }
+
   function startById(id) {
     if (id === 'review') {
       var items = dueMistakes().slice(0, 40).map(function (m) { return Object.assign({}, m.q); });
@@ -405,8 +424,9 @@
   }
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-del],[data-start],[data-view],[data-opt],[data-diff],#go,#back,#again,#skip,#quit,#save-preset');
+    var t = e.target.closest('[data-drill],[data-del],[data-start],[data-view],[data-opt],[data-diff],#go,#back,#again,#skip,#quit,#save-preset');
     if (!t) return;
+    if (t.dataset.drill) return startDrill(t.dataset.drill);
     if (t.dataset.del) {
       e.stopPropagation();
       T.customPresets = T.customPresets.filter(function (p) { return p.id !== t.dataset.del; });
