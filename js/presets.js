@@ -7,7 +7,7 @@
   var BASE = {
     addMin: 2, addMax: 100, mulAMin: 2, mulAMax: 12, mulBMin: 2, mulBMax: 100,
     mode: 'time', seconds: 120, count: 80,
-    answer: 'typed', choices: 4, seqLevel: 2,
+    answer: 'typed', choices: 4, seqLevel: 2, seqKind: 1,
     penalty: false, allowSkip: false, autoAdvance: false, feedback: true, review: false
   };
   function S(over) { var o = {}, k; for (k in BASE) o[k] = BASE[k]; for (k in over) o[k] = over[k]; return o; }
@@ -57,11 +57,17 @@
       desc: 'Find the missing number: 66 × ? = 138.6. Two minutes.',
       settings: S({ ops: { miss: 1 }, review: true }) },
     { id: 'tp-seq', group: 'topics', name: 'Sequences', bar: 16,
-      desc: 'Find the next term, mixed difficulty. Five minutes.',
-      settings: S({ seconds: 300, ops: { seq: 1 }, seqLevel: 0, review: true }) },
+      desc: 'Find the next term, mixed difficulty, numbers and some letters. Five minutes.',
+      settings: S({ seconds: 300, ops: { seq: 1 }, seqLevel: 0, seqKind: 1, review: true }) },
     { id: 'tp-seqhard', group: 'topics', name: 'Hard sequences', bar: 10,
-      desc: 'Growing differences, recurrences, prime gaps, Fibonacci fractions, bigger numbers. Five minutes.',
-      settings: S({ seconds: 300, ops: { seq: 1 }, seqLevel: 3, review: true }) },
+      desc: 'Growing and prime differences, factorials, recurrences, glued numbers, two-rule fractions. Five minutes.',
+      settings: S({ seconds: 300, ops: { seq: 1 }, seqLevel: 3, seqKind: 0, review: true }) },
+    { id: 'tp-seqexpert', group: 'topics', name: 'Expert sequences', bar: 8,
+      desc: 'Only the hardest patterns, no warm-up. Five minutes.',
+      settings: S({ seconds: 300, ops: { seq: 1 }, seqLevel: 5, seqKind: 0, review: true }) },
+    { id: 'tp-letters', group: 'topics', name: 'Letter sequences', bar: 16,
+      desc: 'Alphabet steps, letter positions, pairs, and initials (days, months, planets, one-two-three). Type letters. Five minutes.',
+      settings: S({ seconds: 300, ops: { seq: 1 }, seqLevel: 0, seqKind: 2, review: true }) },
 
     // ---- firm-style simulations ----
     { id: 'optiver80', group: 'firms', exam: true, name: 'Optiver 80 in 8', bar: 65,
@@ -77,15 +83,24 @@
       settings: S({ mode: 'count', count: 60, seconds: 360, answer: 'mc', choices: 4, penalty: true, autoAdvance: false, feedback: false,
         ops: EXAM_MIX, addMin: 10, addMax: 999, mulAMin: 2, mulAMax: 20, mulBMin: 10, mulBMax: 99 }) },
     { id: 'flowseq', group: 'firms', exam: true, name: 'Flow Traders sequences', bar: 18,
-      desc: '26 number sequences in 25 minutes, find the next term. Mixed difficulty: primes, fractions, growing multipliers, cycles. 4 options, +1 / −1. Target score is a guess.',
-      settings: S({ mode: 'count', count: 26, seconds: 1500, answer: 'mc', choices: 4, penalty: true, autoAdvance: false, feedback: false, ops: { seq: 1 }, seqLevel: 0 }) },
+      desc: '26 number and letter sequences in 25 minutes, mixed difficulty, later ones stack several rules. 5 options, +1 / −1. Target score is a guess.',
+      settings: S({ mode: 'count', count: 26, seconds: 1500, answer: 'mc', choices: 5, penalty: true, autoAdvance: false, feedback: false, ops: { seq: 1 }, seqLevel: 0, seqKind: 1 }) },
     { id: 'maven', group: 'firms', exam: true, name: 'Maven-style numerical', bar: 40,
       desc: 'About 50 questions in 5 minutes with percentages and fractions, typed, no penalty. Format reportedly changing; target is a placeholder.',
       settings: S({ mode: 'count', count: 50, seconds: 300, allowSkip: true, autoAdvance: false, feedback: false,
         ops: { add: 2, sub: 2, mul: 2, div: 2, dec: 2, frac: 2, pct: 3 }, addMin: 10, addMax: 999, mulAMin: 2, mulAMax: 20, mulBMin: 10, mulBMax: 99 }) },
     { id: 'imcseq', group: 'firms', exam: true, name: 'IMC sequences', bar: 16,
-      desc: '24 number sequences in 18 minutes, getting harder as you go. 5 options, no penalty.',
-      settings: S({ mode: 'count', count: 24, seconds: 1080, answer: 'mc', choices: 5, autoAdvance: false, feedback: false, ops: { seq: 1 }, seqLevel: 4 }) }
+      desc: '24 number sequences in 18 minutes, getting harder as you go, no going back. 5 options, no penalty. Candidates report needing about 60–70%.',
+      settings: S({ mode: 'count', count: 24, seconds: 1080, answer: 'mc', choices: 5, autoAdvance: false, feedback: false, ops: { seq: 1 }, seqLevel: 4, seqKind: 0 }) },
+    { id: 'akunaseq', group: 'firms', exam: true, name: 'Akuna sequences (typed)', bar: 18,
+      desc: '24 sequences in 12 minutes, typed answers: numbers, fractions or letters. No penalty, Tab skips. Some candidates report 16 minutes. Target is a guess.',
+      settings: S({ mode: 'count', count: 24, seconds: 720, allowSkip: true, autoAdvance: false, feedback: false, ops: { seq: 1 }, seqLevel: 0, seqKind: 1 }) },
+    { id: 'mavenseq', group: 'firms', exam: true, name: 'Maven sequences 30 in 6', bar: 20,
+      desc: '30 number and letter sequences in 6 minutes: 12 seconds each. 5 options, no penalty. A newer format is reported as 20 typed in 4 minutes. Target is a guess.',
+      settings: S({ mode: 'count', count: 30, seconds: 360, answer: 'mc', choices: 5, autoAdvance: false, feedback: false, ops: { seq: 1 }, seqLevel: 2, seqKind: 1 }) },
+    { id: 'optiverseq', group: 'firms', exam: true, name: 'Optiver number logic', bar: 18,
+      desc: '26 sequences on one 25-minute clock, 5 options, +1 / −1, 0 for a skip. Format from a single practice site. Target is a guess.',
+      settings: S({ mode: 'count', count: 26, seconds: 1500, answer: 'mc', choices: 5, penalty: true, allowSkip: true, autoAdvance: false, feedback: false, ops: { seq: 1 }, seqLevel: 3, seqKind: 0 }) }
   ];
 
   // Quick-fill difficulty levels for the custom builder.

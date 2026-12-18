@@ -63,7 +63,7 @@
     var len = s.mode === 'time' ? 'as many as you can in ' + mmss(s.seconds * 1000) : s.count + ' questions in ' + mmss(s.seconds * 1000);
     return cap(len) + '. ' + cap(ops.join(', ')) + '. ' + (s.answer === 'mc' ? s.choices + ' options' : 'Typed') + ', ' +
       (s.penalty ? '+1 / −1' : 'no penalty') + (s.allowSkip ? ', skipping allowed' : '') + '.' +
-      (s.ops.seq > 0 && QM.SEQ_LEVELS ? ' Sequences: ' + QM.SEQ_LEVELS[s.seqLevel != null ? s.seqLevel : 2].toLowerCase() + '.' : '');
+      (s.ops.seq > 0 && QM.SEQ_LEVELS ? ' Sequences: ' + QM.SEQ_LEVELS[s.seqLevel != null ? s.seqLevel : 2].split(' (')[0].toLowerCase() + ', ' + QM.SEQ_KINDS[s.seqKind != null ? s.seqKind : 1].toLowerCase() + '.' : '');
   }
   function cap(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
 
@@ -160,10 +160,13 @@
       '<div class="row">' + num('mulBMin', 'Second factor from', 1) + num('mulBMax', 'to', 1) + '</div>' +
       '<p class="sub">Division uses the multiplication ranges in reverse. Decimals, fractions, percentages, missing operands and sequences use their own built-in ranges.</p></fieldset>' +
       '<fieldset><legend>Question types</legend><div class="ops">' + opsHtml + '</div>' +
-      '<div class="row"><label>Sequence difficulty<select name="seqLevel">' + [1, 2, 3, 0, 4].map(function (k) {
+      '<div class="row"><label>Sequence difficulty<select name="seqLevel">' + [1, 2, 3, 5, 0, 4].map(function (k) {
         return '<option value="' + k + '"' + (+(s.seqLevel != null ? s.seqLevel : 2) === k ? ' selected' : '') + '>' + esc(QM.SEQ_LEVELS[k]) + '</option>';
+      }).join('') + '</select></label>' +
+      '<label>Sequence type<select name="seqKind">' + [0, 1, 2].map(function (k) {
+        return '<option value="' + k + '"' + (+(s.seqKind != null ? s.seqKind : 1) === k ? ' selected' : '') + '>' + esc(QM.SEQ_KINDS[k]) + '</option>';
       }).join('') + '</select></label></div>' +
-      '<p class="sub">Easy: arithmetic, geometric, squares, Fibonacci, halving into fractions. Medium adds primes, growing multipliers, three-step cycles, fraction patterns, digit sums, 2ⁿ. Hard adds differences that grow, are squares or primes, recurrences and bigger numbers.</p></fieldset>' +
+      '<p class="sub">Easy: arithmetic, geometric, squares, Fibonacci, halving into fractions. Medium adds primes, growing multipliers, three-step cycles, fraction patterns, digit sums, 2ⁿ. Hard is mostly the tough ones: growing or prime differences, factorials, recurrences, numbers glued together, fractions with two rules, ÷ then + cycles. Expert uses only those. Letters: alphabet steps, positions (A=1), pairs, and initials of days, months, planets or numbers. Type letter answers as letters.</p></fieldset>' +
       '<fieldset><legend>Clock</legend>' +
       '<label class="chk"><input type="radio" name="mode" value="time"' + (s.mode === 'time' ? ' checked' : '') + '> As many as possible in the time</label>' +
       '<label class="chk"><input type="radio" name="mode" value="count"' + (s.mode === 'count' ? ' checked' : '') + '> Fixed number of questions</label>' +
@@ -199,6 +202,7 @@
     s.choices = Math.min(6, Math.max(2, s.choices));
     s.mode = f.elements.mode.value; s.answer = f.elements.answer.value;
     s.seqLevel = parseInt(f.elements.seqLevel.value, 10) || 0;
+    s.seqKind = parseInt(f.elements.seqKind.value, 10) || 0;
     ['penalty', 'allowSkip', 'autoAdvance', 'feedback', 'review'].forEach(function (n) { s[n] = f.elements[n].checked; });
     return s;
   }
@@ -412,6 +416,7 @@
     mc: { name: 'Drill: multiple choice with penalty', s: { ops: { add: 2, sub: 2, mul: 2, div: 1, dec: 2, frac: 1, miss: 2 }, addMin: 10, addMax: 999, mulAMin: 2, mulAMax: 20, mulBMin: 10, mulBMax: 99, answer: 'mc', penalty: true } },
     seq: { name: 'Drill: number sequences', s: { ops: { seq: 1 }, seconds: 300, seqLevel: 0 } },
     seqhard: { name: 'Drill: hard sequences', s: { ops: { seq: 1 }, seconds: 300, seqLevel: 3 } },
+    seqlet: { name: 'Drill: letter sequences', s: { ops: { seq: 1 }, seconds: 300, seqLevel: 0, seqKind: 2 } },
     mixed: { name: 'Drill: everything mixed', s: { ops: { add: 1, sub: 1, mul: 1, div: 1, dec: 1, frac: 1, pct: 1, miss: 1 }, addMin: 10, addMax: 999, mulAMin: 2, mulAMax: 20, mulBMin: 10, mulBMax: 99, seconds: 180 } }
   };
   function startDrill(k) {
@@ -494,7 +499,7 @@
     if (!run || !inp || +inp.dataset.qn !== run.n) return;
     var v = inp.value;
     if (v.trim() === '') { inp.focus(); return; }
-    if (QM.parseAnswer(v) === null) { inp.classList.add('invalid'); inp.focus(); return; }
+    if (run.q.kind === 'text' ? !QM.normText(v) : QM.parseAnswer(v) === null) { inp.classList.add('invalid'); inp.focus(); return; }
     inp.dataset.qn = '-1';
     answer(v, QM.check(run.q, v));
   }

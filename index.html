@@ -13,7 +13,7 @@
   try { document.documentElement.dataset.theme = localStorage.getItem('quickmath.theme') || 'dark'; }
   catch (e) { document.documentElement.dataset.theme = 'dark'; }
 </script>
-<link rel="stylesheet" href="css/style.css?v=2026-12-18.12">
+<link rel="stylesheet" href="css/style.css?v=2026-12-18.13">
 </head>
 <body>
 <header class="top">
@@ -144,7 +144,7 @@
       </article>
 
       <article class="tk-sec" id="tk-seq">
-        <header><h3>Number sequences</h3><button class="tk-drill" data-drill="seq">Drill: sequences</button><button class="tk-drill" data-drill="seqhard">Drill: hard</button></header>
+        <header><h3>Number sequences</h3><button class="tk-drill" data-drill="seq">Drill: sequences</button><button class="tk-drill" data-drill="seqhard">Drill: hard</button><button class="tk-drill" data-drill="seqlet">Drill: letters</button></header>
         <p class="sub">Check these in order. Most test sequences are one of them.</p>
         <ol class="tk-list">
           <li><b>Differences</b> are constant, or themselves form a pattern. <code>3, 7, 13, 21, 31 → +4, +6, +8, +10 → 43</code></li>
@@ -158,6 +158,10 @@
           <li><b>Fractions</b>: track numerator and denominator separately. <code>1/2, 2/3, 3/4, 4/5 → 5/6</code>, <code>4, 2, 1, 1/2 → 1/4</code></li>
           <li><b>Differences that are themselves famous</b>: primes, squares, or doubling. <code>1, 3, 6, 11, 18 → +2, +3, +5, +7 → 29</code></li>
           <li><b>Digits</b>: add the digit sum. <code>12, 15, 21, 24, 30 → 33</code></li>
+          <li><b>Numbers glued together</b>: split each term. <code>318, 516, 714, 912 → 3|18, 5|16 … → 1110</code></li>
+          <li><b>Rules that skip terms</b>: each term can come from two or three back. <code>1, 1, 1, 2, 3, 4, 6 → previous + three back → 9</code></li>
+          <li><b>Letters</b>: turn them into positions (A=1 … Z=26) and solve as numbers. <code>A, C, F, J → 1, 3, 6, 10 → O</code></li>
+          <li><b>Letters that are initials</b>: days <code>M T W T F</code>, months <code>J F M A M</code>, planets <code>M V E M J</code>, one, two, three <code>O T T F F</code>, first, second <code>F S T F F</code>, notes <code>D R M F S</code>.</li>
           <li><b>Known shapes</b>: triangular <code>1, 3, 6, 10</code>, n(n+1) <code>2, 6, 12, 20</code>, 2ⁿ ± n <code>3, 6, 11, 20 → 37</code></li>
         </ol>
       </article>
@@ -237,9 +241,9 @@
 
 <footer class="foot">Progress is saved in this browser. Use Progress → Export to back it up or move it to another device.</footer>
 
-<script src="progress/progress.js?v=2026-12-18.12"></script>
-<script src="js/generators.js?v=2026-12-18.12"></script>
-<script src="js/presets.js?v=2026-12-18.12"></script>
-<script src="js/app.js?v=2026-12-18.12"></script>
+<script src="progress/progress.js?v=2026-12-18.13"></script>
+<script src="js/generators.js?v=2026-12-18.13"></script>
+<script src="js/presets.js?v=2026-12-18.13"></script>
+<script src="js/app.js?v=2026-12-18.13"></script>
 </body>
 </html>

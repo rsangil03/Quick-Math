@@ -298,7 +298,7 @@
       var v = R(0, 3), t;
       if (v === 0) { t = [R(0, 3), R(1, 3), R(1, 4)]; for (var i = 3; i < 8; i++) t.push(t[i - 1] + t[i - 2] + t[i - 3]); return last(t, 'sum of previous three'); }
       if (v === 1) { t = [R(1, 4), R(1, 5)]; for (i = 2; i < 7; i++) t.push(2 * t[i - 1] + t[i - 2]); return last(t, '2 × previous + the one before'); }
-      if (v === 2) { t = [R(1, 2), R(2, 3)]; for (i = 2; i < 7; i++) t.push(t[i - 1] * t[i - 2]); return last(t, 'product of previous two'); }
+      if (v === 2) { t = [1, R(2, 3)]; for (i = 2; i < 7; i++) t.push(t[i - 1] * t[i - 2]); return last(t, 'product of previous two'); }
       t = [R(2, 9), R(2, 12)]; if (t[0] === t[1]) t[1]++;
       for (i = 2; i < 7; i++) t.push(t[i - 1] - t[i - 2]);
       return last(t, 'previous minus the one before');
@@ -308,28 +308,174 @@
       var o = R(0, 1), t = []; for (i = 0; i < 6; i++) t.push(F(f[o + i], f[o + i + 1]));
       if (t[0].d === 1) { t.shift(); t.push(F(f[o + 6], f[o + 7])); }
       return seqQ(t.slice(0, 5), t[5], 'Fibonacci fractions');
+    } },
+
+    // ---- harder patterns reported for Flow Traders, IMC, Optiver, Akuna and Maven ----
+    'ratio 1.5': { lv: 2, gen: function (L) {
+      var r = L === 3 && Math.random() < 0.4 ? 2.5 : 1.5, c = R(1, 3);
+      return last(run(c * 32, 6, function (x) { return x * r; }), '× ' + r);
+    } },
+    'squares and cubes': { lv: 3, gen: function () {
+      var k = R(1, 4), t = [];
+      for (var i = 0; i < 7; i++) t.push(Math.pow(k + i, (i % 2) ? 3 : 2));
+      return last(t, 'squares and cubes alternate');
+    } },
+    factorials: { lv: 3, gen: function () {
+      var v = R(0, 2), n0 = R(1, 2), t = [];
+      for (var i = 0; i < 6; i++) {
+        var n = n0 + i, f = 1; for (var j = 2; j <= n; j++) f *= j;
+        t.push(v === 0 ? f + n : v === 1 ? f - n : f * 2 + 1);
+      }
+      return last(t, ['n! + n', 'n! − n', '2 · n! + 1'][v]);
+    } },
+    'third differences': { lv: 3, gen: function () {
+      var a = R(1, 20), d = R(1, 5), dd = R(1, 4), ddd = R(1, 3) * sign();
+      return last(run(a, 7, function (x) { var y = x + d; d += dd; dd += ddd; return y; }), 'third differences');
+    } },
+    'Fibonacci differences': { lv: 3, gen: function () {
+      var g = [R(1, 2), R(1, 3)]; for (var i = 2; i < 8; i++) g.push(g[i - 1] + g[i - 2]);
+      return last(run(R(1, 30), 7, function (x, i) { return x + g[i - 1]; }), 'differences are Fibonacci');
+    } },
+    'zigzag steps': { lv: 3, gen: function () {
+      var a = R(10, 60), k = R(1, 3);
+      if (Math.random() < 0.5) return last(run(a, 8, function (x, i) { return x + (i % 2 ? 1 : -1) * k * i; }), '+1, −2, +3, −4 …');
+      return last(run(R(1, 6), 7, function (x, i) { return i % 2 ? x * 2 : x - (i / 2) * k; }), '×2, then subtract a growing amount');
+    } },
+    'times n plus n': { lv: 3, gen: function () {
+      var v = R(0, 2), c = R(1, 3);
+      return last(run(c, 6, function (x, i) { return v === 0 ? x * i + i : v === 1 ? x * 2 + i : x * 3 - i; }), ['× n + n', '× 2 + n', '× 3 − n'][v]);
+    } },
+    'skip recurrences': { lv: 3, gen: function () {
+      var v = R(0, 2), t = [R(1, 4), R(1, 5), R(2, 6)];
+      for (var i = 3; i < 9; i++) t.push(v === 0 ? t[i - 1] + t[i - 3] : v === 1 ? t[i - 2] + t[i - 3] : 3 * t[i - 1] - t[i - 2]);
+      return last(t, ['previous + three back', 'two back + three back', '3 × previous − the one before'][v]);
+    } },
+    'squares of a series': { lv: 3, gen: function () {
+      var v = R(0, 2), i0 = R(0, 3), f = [1, 1, 2, 3, 5, 8, 13, 21, 34], t = [];
+      for (var i = 0; i < 6; i++) t.push(v === 0 ? PRIMES[i0 + i] * PRIMES[i0 + i] : v === 1 ? PRIMES[i0 + i] * PRIMES[i0 + i] - 1 : f[i0 + i] * f[i0 + i]);
+      return last(t, ['primes squared', 'primes squared − 1', 'Fibonacci squared'][v]);
+    } },
+    concatenated: { lv: 3, gen: function () {
+      // two sequences written side by side: 318, 516, 714, 912 → 1110
+      var a = R(1, 6), da = R(1, 3), b = R(20, 80), db = R(1, 4) * sign(), t = [];
+      for (var i = 0; i < 6; i++) t.push(+(String(a + i * da) + String(b + i * db)));
+      return last(t, 'two sequences glued together');
+    } },
+    'fraction two rules': { lv: 3, gen: function () {
+      // numerator and denominator each follow their own rule
+      for (var tries = 0; tries < 30; tries++) {
+        var na = R(1, 9), nd = R(1, 4), dv = R(0, 2), d0 = R(2, 5), t = [], ok = true;
+        for (var i = 0; i < 6; i++) {
+          var n = na + i * nd, d = dv === 0 ? d0 * Math.pow(2, i) : dv === 1 ? (d0 + i) * (d0 + i) : PRIMES[d0 + i];
+          if (gcd(n, d) !== 1 || n === d) { ok = false; break; }
+          t.push(F(n, d));
+        }
+        if (ok) return seqQ(t.slice(0, 5), t[5], 'fractions: top and bottom follow separate rules');
+      }
+      t = []; for (i = 0; i < 6; i++) t.push(F(2 * i + 1, Math.pow(2, i + 1)));
+      return seqQ(t.slice(0, 5), t[5], 'fractions: top and bottom follow separate rules');
+    } },
+    'fraction operations': { lv: 3, gen: function () {
+      var r = pick([2, 3]), c = R(1, 3), f = F(R(1, 9), 1), t = [f];
+      for (var i = 1; i < 7; i++) { f = i % 2 ? F(f.n, f.d * r) : F(f.n + c * f.d, f.d); t.push(f); }
+      return seqQ(t.slice(0, 6), t[6], '÷' + r + ', then +' + c);
     } }
   };
-  var SEQ_KEYS = Object.keys(SEQ);
-  QM.SEQ_LEVELS = { 1: 'Easy', 2: 'Medium', 3: 'Hard', 0: 'Mixed', 4: 'Ramp (easy → hard)' };
-  function seqOf(L) {
-    // families of this level count double; easier ones still appear with bigger numbers
+
+  // ---------- letter sequences (Flow Traders, Akuna and Maven mix them in) ----------
+  function ch(p) { return String.fromCharCode(65 + (((p - 1) % 26) + 26) % 26); }
+  function pos(c) { return c.charCodeAt(0) - 64; }
+  function letterQ(terms, ans, fam, alts) {
+    var q = { prompt: terms.join(', ') + ', ?', value: ans, answer: ans, kind: 'text', tag: 'Letters: ' + fam, cat: 'seq' };
+    q.alts = (alts || []).filter(function (a) { return a && a !== ans; });
+    return q;
+  }
+  function near(c) { var p = pos(c); return [ch(p + 1), ch(p - 1), ch(p + 2), ch(p - 2)]; }
+  var LISTS = [
+    ['days of the week', 'MTWTFSS', true], ['months', 'JFMAMJJASOND', true], ['planets', 'MVEMJSUN', false],
+    ['ordinals: first, second, third …', 'FSTFFSSENT', false], ['numbers: one, two, three …', 'OTTFFSSENT', false],
+    ['musical notes: do, re, mi …', 'DRMFSLT', true], ['rainbow colours', 'ROYGBIV', false]
+  ];
+  var LET = {
+    'letter steps': { lv: 1, gen: function (L) {
+      var s = (L === 1 ? R(2, 4) : R(3, 7)) * (L === 1 || Math.random() < 0.7 ? 1 : -1), a = L === 1 ? R(1, 26 - 5 * s) : R(1, 26), t = [];
+      for (var i = 0; i < 6; i++) t.push(ch(a + i * s));
+      return letterQ(t.slice(0, 5), t[5], 'constant step', near(t[5]).concat(ch(a + 5 * s + 1)));
+    } },
+    'letter growing steps': { lv: 2, gen: function (L) {
+      var v = L === 3 ? R(0, 1) : 0, a = R(1, 6), d = R(1, 2), t = [ch(a)], p = a;
+      for (var i = 1; i < 6; i++) { p += v === 0 ? d + i - 1 : Math.pow(2, i - 1); t.push(ch(p)); }
+      if (v) t = t.slice(0, 5);
+      return letterQ(t.slice(0, t.length - 1), t[t.length - 1], v ? 'steps double' : 'steps grow by one', near(t[t.length - 1]));
+    } },
+    'letter interleaved': { lv: 2, gen: function () {
+      var a = R(1, 8), da = R(1, 3), b = R(19, 26), db = -R(1, 3), t = [];
+      for (var i = 0; i < 7; i++) { var j = Math.floor(i / 2); t.push(i % 2 ? ch(b + j * db) : ch(a + j * da)); }
+      return letterQ(t.slice(0, 6), t[6], 'two letter sequences interleaved', near(t[6]).concat(ch(b + 3 * db)));
+    } },
+    'letter pairs': { lv: 2, gen: function () {
+      var a = R(1, 8), da = R(1, 3), b = Math.random() < 0.5 ? 27 - a : a + R(1, 3), db = (b > 13 ? -1 : 1) * R(1, 3), t = [];
+      for (var i = 0; i < 5; i++) t.push(ch(a + i * da) + ch(b + i * db));
+      var ans = t[4], p0 = ans[0], p1 = ans[1];
+      return letterQ(t.slice(0, 4), ans, 'paired letters', [near(p0)[0] + p1, p0 + near(p1)[0], near(p0)[1] + p1, p0 + near(p1)[1], p1 + p0]);
+    } },
+    'letter positions': { lv: 3, gen: function () {
+      var v = R(0, 3), t = [], i0, f = [1, 1, 2, 3, 5, 8, 13, 21];
+      for (var i = 0; i < 6; i++) t.push(ch(v === 0 ? (i + 1) * (i + 1) : v === 1 ? PRIMES[i] : v === 2 ? f[i + 1] : (i + 1) * (i + 2) / 2));
+      if (v === 0) return letterQ(t.slice(0, 4), t[4], 'positions are squares', near(t[4]));
+      return letterQ(t.slice(0, 5), t[5], ['positions are squares', 'positions are primes', 'positions are Fibonacci', 'positions are triangular'][v], near(t[5]));
+    } },
+    initials: { lv: 2, gen: function () {
+      var l = pick(LISTS), w = l[1], n = w.length, k = 5, st = l[2] ? R(0, n - 1) : R(0, n - k - 1), t = [];
+      for (var i = 0; i <= k; i++) t.push(w[(st + i) % n]);
+      var other = LISTS.map(function (x) { return x[1][(st + k) % x[1].length]; });
+      return letterQ(t.slice(0, k), t[k], 'initials of ' + l[0], other.concat(near(t[k])));
+    } },
+    'letters and numbers': { lv: 2, gen: function () {
+      var a = R(1, 5), d = R(2, 4), t = [];
+      for (var i = 0; i < 6; i++) { var p = a + i * d; t.push(i % 2 ? ch(p) : String(p)); }
+      var ans = t[5];
+      return letterQ(t.slice(0, 5), ans, 'numbers and letter positions alternate', near(ans).concat(ch(a + 6 * d)));
+    } }
+  };
+  var SEQ_KEYS = Object.keys(SEQ), LET_KEYS = Object.keys(LET);
+  QM.SEQ_LEVELS = { 1: 'Easy', 2: 'Medium', 3: 'Hard', 5: 'Expert (hard patterns only)', 0: 'Mixed', 4: 'Ramp (easy → hard)' };
+  QM.SEQ_KINDS = { 0: 'Numbers only', 1: 'Numbers and letters', 2: 'Letters only' };
+  function poolFor(fams, keys, L) {
+    // Easy: level-1 patterns. Medium: levels 1–2. Hard: level 2 and mostly level 3. Expert: level 3 only.
     var pool = [];
-    SEQ_KEYS.forEach(function (k) { var lv = SEQ[k].lv; if (lv <= L) { pool.push(k); if (lv === L) pool.push(k); } });
-    var q, tries = 0;
-    do { q = SEQ[pick(pool)].gen(L); tries++; } while (tries < 20 && !(Math.abs(q.value) < 1e6 && isFinite(q.value)));
+    keys.forEach(function (k) {
+      var lv = fams[k].lv, w = 0;
+      if (L === 1) w = lv === 1 ? 1 : 0;
+      else if (L === 2) w = lv === 1 ? 1 : lv === 2 ? 2 : 0;
+      else if (L === 3) w = lv === 2 ? 1 : lv === 3 ? 3 : 0;
+      else w = lv === 3 ? 1 : 0;
+      for (var i = 0; i < w; i++) pool.push(k);
+    });
+    if (!pool.length) pool = keys.filter(function (k) { return fams[k].lv <= Math.min(L, 3); });
+    return pool;
+  }
+  function seqOf(L, letters) {
+    // few letter patterns are truly hard, so Expert letters use the Hard mix
+    var fams = letters ? LET : SEQ, pool = poolFor(fams, letters ? LET_KEYS : SEQ_KEYS, letters && L === 5 ? 3 : L), q, tries = 0;
+    do { q = fams[pick(pool)].gen(Math.min(3, L)); tries++; }
+    while (tries < 20 && q.kind !== 'text' && !(Math.abs(q.value) < 1e6 && isFinite(q.value)));
     return q;
   }
   G.seq = function (s, ctx) {
     var L = s && s.seqLevel != null ? +s.seqLevel : 2;
-    if (L === 0) L = pick([1, 2, 2, 3, 3]);
+    if (L === 0) L = pick([1, 2, 2, 3, 3, 3]);
     else if (L === 4) {
-      var n = s.mode === 'count' ? s.count : 40, i = ctx ? ctx.i : 0;
-      L = Math.min(3, 1 + Math.floor((3 * i) / Math.max(1, n)));
+      // like IMC: a quarter easy, then medium, the last 45% hard
+      var n = s.mode === 'count' ? s.count : 40, f = (ctx ? ctx.i : 0) / Math.max(1, n);
+      L = f < 0.25 ? 1 : f < 0.55 ? 2 : 3;
     }
-    return seqOf(Math.max(1, Math.min(3, L || 2)));
+    if ([1, 2, 3, 5].indexOf(L) < 0) L = 2;
+    var kind = s && s.seqKind != null ? +s.seqKind : 1;
+    var letters = kind === 2 || (kind === 1 && Math.random() < 0.2);
+    return seqOf(L, letters);
   };
-  QM._SEQ = SEQ;
+  QM._SEQ = SEQ; QM._LET = LET;
 
   // ---------- multiple choice ----------
   function numDistractors(v) {
@@ -361,9 +507,24 @@
     cands.forEach(function (c) { if (c.d > 0 && fval(c) !== fval(f)) out.push(fstr(c)); });
     return out;
   }
+  function textDistractors(ans) {
+    var out = [];
+    [1, -1, 2, -2, 3, -3, 4, 5].forEach(function (k) {
+      out.push(ans.split('').map(function (c, i) {
+        if (!/[A-Z]/.test(c) || (ans.length > 1 && i !== (k > 0 ? ans.length - 1 : 0))) return c;
+        return String.fromCharCode(65 + ((c.charCodeAt(0) - 65 + k) % 26 + 26) % 26);
+      }).join(''));
+    });
+    return out;
+  }
   QM.mcOptions = function (q, n) {
     var opts = [q.answer], seen = {};
     seen[q.answer] = 1;
+    if (q.kind === 'text') {
+      var tc = shuffle((q.alts || []).slice()).slice(0, Math.max(1, n - 2)).concat(textDistractors(q.answer));
+      for (var t = 0; t < tc.length && opts.length < n; t++) if (!seen[tc[t]]) { seen[tc[t]] = 1; opts.push(tc[t]); }
+      return shuffle(opts);
+    }
     var cands = shuffle(q.kind === 'frac' ? fracDistractors(q.frac) : numDistractors(q.value));
     // sequences: answers from the wrong-but-tempting rules come first
     if (q.alts && q.alts.length) cands = shuffle(q.alts.slice()).slice(0, Math.max(1, n - 2)).concat(cands);
@@ -393,7 +554,9 @@
     if (!/^-?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
     return parseFloat(s);
   };
+  QM.normText = function (str) { return String(str).toUpperCase().replace(/[^A-Z0-9]/g, ''); };
   QM.check = function (q, str) {
+    if (q.kind === 'text') return QM.normText(str) === QM.normText(q.answer);
     var x = QM.parseAnswer(str);
     if (x === null) return false;
     if (Math.abs(x - q.value) < 1e-6) return true;
