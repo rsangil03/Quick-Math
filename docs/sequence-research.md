@@ -51,7 +51,10 @@ later Flow questions "alternate two patterns, interleave sequences or stack seve
 
 ## How the app uses this
 
-- **Families**: 36 number families and 7 letter families, each tagged easy (1), medium (2) or hard (3).
+How items are generated, scored for difficulty and checked for a single answer: see `sequence-generation-research.md`.
+
+
+- **Families**: 39 number families (3 of them compositional) and 7 letter families, each tagged easy (1), medium (2) or hard (3).
 - **Difficulty** (`seqLevel`): Easy = level 1 families; Medium = levels 1–2; Hard = mostly level 3 with some level 2 and bigger numbers;
   Expert = level 3 only; Mixed = a random level per question, weighted towards hard; Ramp = easy → medium → hard through the test (IMC).
 - **Type** (`seqKind`): numbers only, numbers and letters (about 1 in 5 is letters), letters only.
