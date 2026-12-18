@@ -7,7 +7,7 @@
   var BASE = {
     addMin: 2, addMax: 100, mulAMin: 2, mulAMax: 12, mulBMin: 2, mulBMax: 100,
     mode: 'time', seconds: 120, count: 80,
-    answer: 'typed', choices: 4,
+    answer: 'typed', choices: 4, seqLevel: 2,
     penalty: false, allowSkip: false, autoAdvance: false, feedback: true, review: false
   };
   function S(over) { var o = {}, k; for (k in BASE) o[k] = BASE[k]; for (k in over) o[k] = over[k]; return o; }
@@ -45,15 +45,15 @@
       settings: S({ mode: 'count', count: 60, seconds: 360, answer: 'mc', choices: 4, penalty: true, autoAdvance: false, feedback: false,
         ops: EXAM_MIX, addMin: 10, addMax: 999, mulAMin: 2, mulAMax: 20, mulBMin: 10, mulBMax: 99 }) },
     { id: 'flowseq', group: 'firms', exam: true, name: 'Flow Traders sequences', bar: 18,
-      desc: '26 number sequences in 25 minutes, find the next term. 4 options, +1 / −1. Target score is a guess.',
-      settings: S({ mode: 'count', count: 26, seconds: 1500, answer: 'mc', choices: 4, penalty: true, autoAdvance: false, feedback: false, ops: { seq: 1 } }) },
+      desc: '26 number sequences in 25 minutes, find the next term. Mixed difficulty: primes, fractions, growing multipliers, cycles. 4 options, +1 / −1. Target score is a guess.',
+      settings: S({ mode: 'count', count: 26, seconds: 1500, answer: 'mc', choices: 4, penalty: true, autoAdvance: false, feedback: false, ops: { seq: 1 }, seqLevel: 0 }) },
     { id: 'maven', group: 'firms', exam: true, name: 'Maven-style numerical', bar: 40,
       desc: 'About 50 questions in 5 minutes with percentages and fractions, typed, no penalty. Format reportedly changing; target is a placeholder.',
       settings: S({ mode: 'count', count: 50, seconds: 300, allowSkip: true, autoAdvance: false, feedback: false,
         ops: { add: 2, sub: 2, mul: 2, div: 2, dec: 2, frac: 2, pct: 3 }, addMin: 10, addMax: 999, mulAMin: 2, mulAMax: 20, mulBMin: 10, mulBMax: 99 }) },
     { id: 'imcseq', group: 'firms', exam: true, name: 'IMC sequences', bar: 16,
-      desc: '24 number sequences in 18 minutes. 5 options, no penalty.',
-      settings: S({ mode: 'count', count: 24, seconds: 1080, answer: 'mc', choices: 5, autoAdvance: false, feedback: false, ops: { seq: 1 } }) }
+      desc: '24 number sequences in 18 minutes, getting harder as you go. 5 options, no penalty.',
+      settings: S({ mode: 'count', count: 24, seconds: 1080, answer: 'mc', choices: 5, autoAdvance: false, feedback: false, ops: { seq: 1 }, seqLevel: 4 }) }
   ];
 
   // Quick-fill difficulty levels for the custom builder.

@@ -30,6 +30,7 @@ Optional online sync between devices: run `python3 server/sync_server.py` (it al
 
 - **Practice levels 1–4**: Foundations, Zetamac classic, Advanced, Expert mix.
 - **Firm-style simulations**: Optiver 80 in 8, Akuna 80 in 8 (typed), Flow Traders 60 in 6, Flow Traders sequences, Maven-style, IMC sequences. Clocks and scoring follow candidate reports; targets are editable (Progress → Edit score bars).
+- **Number sequences**: 23 pattern families modelled on Flow Traders / IMC / Optiver sequence tests (arithmetic, geometric, primes and prime gaps, growing multipliers and divisors, three-step cycles, fraction patterns, digit sums, 2ⁿ ± n, triangular and n(n+1), recurrences…). Difficulty: easy, medium, hard, mixed, or ramp (easy → hard, used by the IMC simulation). Multiple-choice options include the answers of tempting wrong rules.
 - **Custom drills**: choose question types (add, subtract, multiply, divide, decimals, fractions, percentages, missing operand, sequences), number ranges, time or question count, typed or multiple choice, penalty, skipping. Save them as your own presets.
 - **Ranks** Bronze → Master from the median of your last 3 runs against each test's target (Gold and up need 90% accuracy), personal bests, day streak, history, weak spots by question type.
 - **Mistake replay**: missed questions come back in later sessions (next session, then 2 days, then 7 days).

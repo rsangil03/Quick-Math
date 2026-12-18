@@ -138,58 +138,198 @@
   };
 
   // Number sequences: find the next term.
-  function seqQ(terms, next, fam) {
-    return { prompt: terms.join(', ') + ', ?', value: next, answer: fmt(next), kind: 'num', tag: 'Sequence: ' + fam, cat: 'seq' };
+  // Families follow the patterns reported for Flow Traders, IMC and Optiver sequence tests.
+  // Each family has a level (1 easy, 2 medium, 3 hard); gen(L) also scales numbers with the level L.
+  // s.seqLevel: 1, 2 or 3 = that level; 0 = mixed; 4 = ramp (starts easy, ends hard, like IMC).
+  function seqAlts(t, next) {
+    // plausible wrong answers: the "obvious" rules that this sequence does not follow
+    var n = t.length, a = t[n - 1], b = t[n - 2], c = t[n - 3], out = [];
+    if (typeof a !== 'number' || typeof b !== 'number') return out;
+    out.push(a + (a - b));
+    if (typeof c === 'number') out.push(a + 2 * (a - b) - (b - c));
+    if (b !== 0 && (a * a) % b === 0) out.push((a * a) / b);
+    out.push(a + b);
+    out.push(next + (a - b), next - (a - b));
+    return out.filter(function (x) { return isFinite(x) && clean(x) !== clean(next) && (next < 0 || x >= 0) && t.indexOf(x) < 0; }).map(fmt);
   }
+  function seqQ(terms, next, fam) {
+    var shown = terms.map(function (x) { return typeof x === 'number' ? fmt(x) : fstr(x); }).join(', ') + ', ?';
+    var q;
+    if (typeof next === 'number') q = { prompt: shown, value: clean(next), answer: fmt(next), kind: 'num' };
+    else if (next.d === 1) q = { prompt: shown, value: next.n, answer: String(next.n), kind: 'num' };
+    else q = { prompt: shown, value: fval(next), answer: fstr(next), frac: next, kind: 'frac' };
+    q.tag = 'Sequence: ' + fam; q.cat = 'seq';
+    if (q.kind === 'num') q.alts = seqAlts(terms, q.value);
+    return q;
+  }
+  function run(t0, n, step) { var t = [t0]; for (var i = 1; i < n; i++) t.push(step(t[i - 1], i, t)); return t; }
+  function last(t, k) { return seqQ(t.slice(0, t.length - 1), t[t.length - 1], k); }
+  var PRIMES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113];
+  function digitSum(n) { return String(Math.abs(n)).split('').reduce(function (a, c) { return a + +c; }, 0); }
+  function digitProd(n) { return String(Math.abs(n)).split('').reduce(function (a, c) { return +c ? a * +c : a; }, 1); }
+  function sign() { return Math.random() < 0.5 ? 1 : -1; }
+
   var SEQ = {
-    arithmetic: function () {
-      var a = R(1, 60), d = pick([-9, -7, -6, -4, -3, 3, 4, 6, 7, 8, 9, 11, 12, 13, 15, 17]), t = [];
-      for (var i = 0; i < 5; i++) t.push(a + i * d);
-      return seqQ(t, a + 5 * d, 'arithmetic');
-    },
-    geometric: function () {
-      var a = R(1, 6), r = R(2, 4), t = [a];
-      for (var i = 1; i < 5; i++) t.push(t[i - 1] * r);
-      return seqQ(t, t[4] * r, 'geometric');
-    },
-    'second differences': function () {
-      var a = R(1, 30), d = R(1, 6), dd = R(1, 5), t = [a];
-      for (var i = 1; i < 6; i++) { t.push(t[i - 1] + d); d += dd; }
-      return seqQ(t.slice(0, 5), t[5], 'second differences');
-    },
-    'alternating operations': function () {
-      var x = R(1, 9), y = R(2, 3), t = [R(1, 9)];
-      for (var i = 1; i < 7; i++) t.push(i % 2 ? t[i - 1] + x : t[i - 1] * y);
-      return seqQ(t.slice(0, 6), t[6], 'alternating operations');
-    },
-    'alternating differences': function () {
-      var x = R(4, 12), y = R(1, x - 1), t = [R(1, 30)];
-      for (var i = 1; i < 8; i++) t.push(i % 2 ? t[i - 1] + x : t[i - 1] - y);
-      return seqQ(t.slice(0, 7), t[7], 'alternating differences');
-    },
-    interleaved: function () {
-      var a = R(1, 20), d1 = R(2, 9), b = R(20, 60), d2 = -R(1, 6), t = [];
-      for (var i = 0; i < 8; i++) t.push(i % 2 ? b + ((i - 1) / 2) * d2 : a + (i / 2) * d1);
-      return seqQ(t.slice(0, 7), t[7], 'interleaved');
-    },
-    fibonacci: function () {
-      var t = [R(1, 9), R(1, 9)];
+    // ---- level 1 ----
+    arithmetic: { lv: 1, gen: function (L) {
+      var a = L === 3 ? R(100, 999) : R(1, 60);
+      var d = L === 1 ? R(2, 9) * (Math.random() < 0.8 ? 1 : -1) : L === 2 ? pick([-9, -7, -6, -4, 6, 7, 8, 9, 11, 12, 13, 15, 17]) : R(13, 97) * sign();
+      return last(run(a, 6, function (x) { return x + d; }), 'arithmetic');
+    } },
+    geometric: { lv: 1, gen: function (L) {
+      var r = L === 1 ? R(2, 3) : L === 2 ? R(2, 4) : pick([2, 3, 4, 5, -2, -3]), a = R(1, L === 3 ? 9 : 5);
+      if (L > 1 && Math.random() < 0.35 && r > 0) { // shrinking: ÷ r each time, all whole numbers
+        var top = a * Math.pow(r, 5);
+        return last(run(top, 6, function (x) { return x / r; }), 'geometric (÷)');
+      }
+      return last(run(a, 6, function (x) { return x * r; }), 'geometric');
+    } },
+    squares: { lv: 1, gen: function (L) {
+      var cube = L > 1 && Math.random() < 0.35, n0 = cube ? R(1, L === 3 ? 6 : 4) : R(1, L === 3 ? 15 : 8), k = L === 1 ? R(-2, 2) : R(-5, 5);
+      var t = []; for (var i = 0; i < 6; i++) t.push(Math.pow(n0 + i, cube ? 3 : 2) + k);
+      return last(t, cube ? 'cubes' : 'squares');
+    } },
+    fibonacci: { lv: 1, gen: function (L) {
+      var m = L === 1 ? 9 : L === 2 ? 20 : 60, t = [R(1, m), R(1, m)];
       for (var i = 2; i < 7; i++) t.push(t[i - 1] + t[i - 2]);
-      return seqQ(t.slice(0, 6), t[6], 'Fibonacci-like');
-    },
-    powers: function () {
-      var cube = Math.random() < 0.35, n0 = R(1, cube ? 4 : 8), k = R(-5, 5), t = [];
-      for (var i = 0; i < 6; i++) t.push(Math.pow(n0 + i, cube ? 3 : 2) + k);
-      return seqQ(t.slice(0, 5), t[5], cube ? 'cubes' : 'squares');
-    },
-    'multiply and add': function () {
-      var m = R(2, 3), c = pick([-3, -2, -1, 1, 2, 3, 4, 5]), t = [R(1, 5)];
-      for (var i = 1; i < 6; i++) t.push(t[i - 1] * m + c);
-      return seqQ(t.slice(0, 5), t[5], 'multiply and add');
-    }
+      return last(t, 'Fibonacci-like');
+    } },
+    halving: { lv: 1, gen: function (L) {
+      var r = L === 1 ? 2 : pick([2, 2, 3, 4]), c = pick(r === 2 ? [1, 3, 5] : [1, 2]), top = c * Math.pow(r, R(1, 3));
+      var t = [], f = F(top, 1); for (var i = 0; i < 7; i++) { t.push(f); f = F(f.n, f.d * r); }
+      return seqQ(t.slice(0, 6), t[6], 'dividing into fractions');
+    } },
+    triangular: { lv: 1, gen: function (L) {
+      var n0 = R(1, L === 1 ? 4 : 9), k = L === 1 ? 0 : R(-4, 6), t = [];
+      for (var i = 0; i < 6; i++) { var n = n0 + i; t.push(n * (n + 1) / 2 + k); }
+      return last(t, 'triangular numbers');
+    } },
+
+    // ---- level 2 ----
+    'second differences': { lv: 2, gen: function (L) {
+      var a = R(1, 30), d = R(1, 6), dd = L === 3 ? R(3, 9) * sign() : R(1, 5);
+      return last(run(a, 6, function (x, i) { var y = x + d; d += dd; return y; }), 'second differences');
+    } },
+    'alternating operations': { lv: 2, gen: function (L) {
+      var x = R(1, 9), y = L === 3 ? R(2, 4) : R(2, 3);
+      return last(run(R(1, 9), 7, function (v, i) { return i % 2 ? v + x : v * y; }), 'alternating operations');
+    } },
+    'alternating differences': { lv: 2, gen: function (L) {
+      var x = L === 3 ? R(10, 40) : R(4, 12), y = R(1, x - 1);
+      return last(run(R(1, 30), 8, function (v, i) { return i % 2 ? v + x : v - y; }), 'alternating differences');
+    } },
+    interleaved: { lv: 2, gen: function (L) {
+      var a = R(1, 20), d1 = R(2, 9), b = R(20, 60), d2 = -R(1, 6), geo = L === 3 && Math.random() < 0.5, b0 = R(1, 5), r = R(2, 3), t = [];
+      for (var i = 0; i < 8; i++) {
+        var j = Math.floor(i / 2);
+        t.push(i % 2 ? (geo ? b0 * Math.pow(r, j) : b + j * d2) : a + j * d1);
+      }
+      return last(t, 'interleaved');
+    } },
+    'multiply and add': { lv: 2, gen: function (L) {
+      var m = L === 3 ? R(2, 4) : R(2, 3), c = L === 3 ? R(-9, 9) || 1 : pick([-3, -2, -1, 1, 2, 3, 4, 5]);
+      return last(run(R(1, 5), 6, function (x) { return x * m + c; }), 'multiply and add');
+    } },
+    primes: { lv: 2, gen: function (L) {
+      var i0 = R(0, L === 3 ? 18 : 6), m = L === 3 ? pick([1, 2, 3]) : 1, k = R(-3, 3), t = [];
+      for (var i = 0; i < 6; i++) t.push(PRIMES[i0 + i] * m + k);
+      return last(t, 'primes');
+    } },
+    'growing multipliers': { lv: 2, gen: function (L) {
+      var k0 = L === 3 ? R(1, 3) : 1, a = R(1, L === 3 ? 4 : 3);
+      if (Math.random() < 0.4) { // ÷1, ÷2, ÷3 … from a factorial-sized start
+        var top = a; for (var j = k0; j < k0 + 5; j++) top *= j;
+        return last(run(top, 6, function (x, i) { return x / (k0 + i - 1); }), 'growing divisors');
+      }
+      return last(run(a, 6, function (x, i) { return x * (k0 + i); }), 'growing multipliers');
+    } },
+    'three-step cycle': { lv: 2, gen: function (L) {
+      var a = R(1, 9), b = L === 3 ? R(2, 3) : 2, c = R(1, 9), ops = shuffle([
+        function (x) { return x + a; }, function (x) { return x * b; }, function (x) { return x - c; }]);
+      return last(run(R(1, 9), 8, function (x, i) { return ops[(i - 1) % 3](x); }), 'three-step cycle');
+    } },
+    'fraction patterns': { lv: 2, gen: function (L) {
+      var k = R(1, 6), v = L === 3 ? R(0, 3) : R(0, 1), t = [];
+      for (var i = 0; i < 6; i++) {
+        var n = k + i;
+        t.push(v === 0 ? F(n, n + 1) : v === 1 ? F(n, 2 * n + 1) : v === 2 ? F(n, n * n + 1) : F(2 * n - 1, 2 * n + 1));
+      }
+      return seqQ(t.slice(0, 5), t[5], 'fraction patterns');
+    } },
+    'digit sums': { lv: 2, gen: function (L) {
+      var prod = L === 3 && Math.random() < 0.4;
+      return last(run(R(10, L === 3 ? 199 : 60), 6, function (x) { return x + (prod ? digitProd(x) : digitSum(x)); }), prod ? 'add the digit product' : 'add the digit sum');
+    } },
+    'powers of 2': { lv: 2, gen: function (L) {
+      var v = L === 3 ? R(0, 3) : 0, k = R(-3, 3), n0 = R(0, 3), t = [];
+      for (var i = 0; i < 6; i++) {
+        var n = n0 + i;
+        t.push(v === 0 ? Math.pow(2, n) + k : v === 1 ? Math.pow(2, n) + n : v === 2 ? Math.pow(2, n) - n : n * Math.pow(2, n));
+      }
+      return last(t, ['2ⁿ + k', '2ⁿ + n', '2ⁿ − n', 'n · 2ⁿ'][v]);
+    } },
+    'n(n+1)': { lv: 2, gen: function (L) {
+      var v = L === 3 ? R(0, 2) : R(0, 1), n0 = R(1, 6), t = [];
+      for (var i = 0; i < 6; i++) {
+        var n = n0 + i;
+        t.push(v === 0 ? n * (n + 1) : v === 1 ? n * (n + 2) : n * (n + 1) * (n + 2));
+      }
+      return last(t, ['n(n+1)', 'n(n+2)', 'n(n+1)(n+2)'][v]);
+    } },
+
+    // ---- level 3 ----
+    'growing differences': { lv: 3, gen: function () {
+      var r = R(2, 3), d = R(1, 4) * sign(), a = R(1, 40);
+      return last(run(a, 6, function (x) { var y = x + d; d *= r; return y; }), 'differences ×' + r);
+    } },
+    'square differences': { lv: 3, gen: function () {
+      var cube = Math.random() < 0.3, a = R(1, 30), j0 = R(1, 3);
+      return last(run(a, 6, function (x, i) { return x + Math.pow(j0 + i - 1, cube ? 3 : 2); }), cube ? 'differences are cubes' : 'differences are squares');
+    } },
+    'prime differences': { lv: 3, gen: function () {
+      var i0 = R(0, 3), a = R(1, 30);
+      return last(run(a, 7, function (x, i) { return x + PRIMES[i0 + i - 1]; }), 'differences are primes');
+    } },
+    'growing operations': { lv: 3, gen: function () {
+      var addFirst = Math.random() < 0.6;
+      return last(run(R(1, 5), 7, function (x, i) { return (i % 2 === 1) === addFirst ? x + i : x * i; }), addFirst ? '+1, ×2, +3, ×4 …' : '×1, +2, ×3, +4 …');
+    } },
+    recurrences: { lv: 3, gen: function () {
+      var v = R(0, 3), t;
+      if (v === 0) { t = [R(0, 3), R(1, 3), R(1, 4)]; for (var i = 3; i < 8; i++) t.push(t[i - 1] + t[i - 2] + t[i - 3]); return last(t, 'sum of previous three'); }
+      if (v === 1) { t = [R(1, 4), R(1, 5)]; for (i = 2; i < 7; i++) t.push(2 * t[i - 1] + t[i - 2]); return last(t, '2 × previous + the one before'); }
+      if (v === 2) { t = [R(1, 2), R(2, 3)]; for (i = 2; i < 7; i++) t.push(t[i - 1] * t[i - 2]); return last(t, 'product of previous two'); }
+      t = [R(2, 9), R(2, 12)]; if (t[0] === t[1]) t[1]++;
+      for (i = 2; i < 7; i++) t.push(t[i - 1] - t[i - 2]);
+      return last(t, 'previous minus the one before');
+    } },
+    'Fibonacci fractions': { lv: 3, gen: function () {
+      var f = [1, R(1, 2)]; for (var i = 2; i < 9; i++) f.push(f[i - 1] + f[i - 2]);
+      var o = R(0, 1), t = []; for (i = 0; i < 6; i++) t.push(F(f[o + i], f[o + i + 1]));
+      if (t[0].d === 1) { t.shift(); t.push(F(f[o + 6], f[o + 7])); }
+      return seqQ(t.slice(0, 5), t[5], 'Fibonacci fractions');
+    } }
   };
   var SEQ_KEYS = Object.keys(SEQ);
-  G.seq = function () { return SEQ[pick(SEQ_KEYS)](); };
+  QM.SEQ_LEVELS = { 1: 'Easy', 2: 'Medium', 3: 'Hard', 0: 'Mixed', 4: 'Ramp (easy → hard)' };
+  function seqOf(L) {
+    // families of this level count double; easier ones still appear with bigger numbers
+    var pool = [];
+    SEQ_KEYS.forEach(function (k) { var lv = SEQ[k].lv; if (lv <= L) { pool.push(k); if (lv === L) pool.push(k); } });
+    var q, tries = 0;
+    do { q = SEQ[pick(pool)].gen(L); tries++; } while (tries < 20 && !(Math.abs(q.value) < 1e6 && isFinite(q.value)));
+    return q;
+  }
+  G.seq = function (s, ctx) {
+    var L = s && s.seqLevel != null ? +s.seqLevel : 2;
+    if (L === 0) L = pick([1, 2, 2, 3, 3]);
+    else if (L === 4) {
+      var n = s.mode === 'count' ? s.count : 40, i = ctx ? ctx.i : 0;
+      L = Math.min(3, 1 + Math.floor((3 * i) / Math.max(1, n)));
+    }
+    return seqOf(Math.max(1, Math.min(3, L || 2)));
+  };
+  QM._SEQ = SEQ;
 
   // ---------- multiple choice ----------
   function numDistractors(v) {
@@ -225,6 +365,8 @@
     var opts = [q.answer], seen = {};
     seen[q.answer] = 1;
     var cands = shuffle(q.kind === 'frac' ? fracDistractors(q.frac) : numDistractors(q.value));
+    // sequences: answers from the wrong-but-tempting rules come first
+    if (q.alts && q.alts.length) cands = shuffle(q.alts.slice()).slice(0, Math.max(1, n - 2)).concat(cands);
     for (var i = 0; i < cands.length && opts.length < n; i++) {
       if (!seen[cands[i]]) { seen[cands[i]] = 1; opts.push(cands[i]); }
     }
@@ -275,16 +417,16 @@
       if (w > 0 && G[k]) { ops.push([k, w]); total += w; }
     });
     if (!ops.length) { ops = [['add', 1]]; total = 1; }
-    var last = '';
+    var last = '', count = 0;
     return function () {
       var q, tries = 0;
       do {
         var r = Math.random() * total, k = ops[0][0];
         for (var i = 0; i < ops.length; i++) { r -= ops[i][1]; if (r < 0) { k = ops[i][0]; break; } }
-        q = G[k](s);
+        q = G[k](s, { i: count });
         tries++;
       } while (q.prompt === last && tries < 5);
-      last = q.prompt;
+      last = q.prompt; count++;
       return q;
     };
   };

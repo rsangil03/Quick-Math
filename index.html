@@ -13,7 +13,7 @@
   try { document.documentElement.dataset.theme = localStorage.getItem('quickmath.theme') || 'dark'; }
   catch (e) { document.documentElement.dataset.theme = 'dark'; }
 </script>
-<link rel="stylesheet" href="css/style.css?v=2026-12-18.10">
+<link rel="stylesheet" href="css/style.css?v=2026-12-18.11">
 </head>
 <body>
 <header class="top">
@@ -144,7 +144,7 @@
       </article>
 
       <article class="tk-sec" id="tk-seq">
-        <header><h3>Number sequences</h3><button class="tk-drill" data-drill="seq">Drill: sequences</button></header>
+        <header><h3>Number sequences</h3><button class="tk-drill" data-drill="seq">Drill: sequences</button><button class="tk-drill" data-drill="seqhard">Drill: hard</button></header>
         <p class="sub">Check these in order. Most test sequences are one of them.</p>
         <ol class="tk-list">
           <li><b>Differences</b> are constant, or themselves form a pattern. <code>3, 7, 13, 21, 31 → +4, +6, +8, +10 → 43</code></li>
@@ -153,6 +153,12 @@
           <li><b>Alternating operations</b>: +a, ×b, +a… <code>3, 6, 12, 15, 30 → 33</code></li>
           <li><b>Each term is the sum of the two before</b>. <code>2, 5, 7, 12, 19 → 31</code></li>
           <li><b>Squares, cubes or primes</b> with a small shift. <code>3, 8, 15, 24, 35 → n² − 1 → 48</code></li>
+          <li><b>Growing multipliers or divisors</b>: ×1, ×2, ×3… or ÷1, ÷2, ÷3… <code>720, 720, 360, 120, 30 → 6</code></li>
+          <li><b>Three-step cycles</b>: the rule repeats every three terms. <code>3, 5, 10, 7, 9, 18, 15 → +2, ×2, −3 → 17</code></li>
+          <li><b>Fractions</b>: track numerator and denominator separately. <code>1/2, 2/3, 3/4, 4/5 → 5/6</code>, <code>4, 2, 1, 1/2 → 1/4</code></li>
+          <li><b>Differences that are themselves famous</b>: primes, squares, or doubling. <code>1, 3, 6, 11, 18 → +2, +3, +5, +7 → 29</code></li>
+          <li><b>Digits</b>: add the digit sum. <code>12, 15, 21, 24, 30 → 33</code></li>
+          <li><b>Known shapes</b>: triangular <code>1, 3, 6, 10</code>, n(n+1) <code>2, 6, 12, 20</code>, 2ⁿ ± n <code>3, 6, 11, 20 → 37</code></li>
         </ol>
       </article>
 
@@ -231,9 +237,9 @@
 
 <footer class="foot">Progress is saved in this browser. Use Progress → Export to back it up or move it to another device.</footer>
 
-<script src="progress/progress.js?v=2026-12-18.10"></script>
-<script src="js/generators.js?v=2026-12-18.10"></script>
-<script src="js/presets.js?v=2026-12-18.10"></script>
-<script src="js/app.js?v=2026-12-18.10"></script>
+<script src="progress/progress.js?v=2026-12-18.11"></script>
+<script src="js/generators.js?v=2026-12-18.11"></script>
+<script src="js/presets.js?v=2026-12-18.11"></script>
+<script src="js/app.js?v=2026-12-18.11"></script>
 </body>
 </html>
