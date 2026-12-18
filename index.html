@@ -4,16 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quick Math Training</title>
-<link rel="stylesheet" href="css/style.css?v=2026-12-18.3">
+<meta name="theme-color" content="#1e1d1a">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="QuickMath">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f5b301'/%3E%3Crect x='13.5' y='3.5' width='5' height='3' rx='1.2' fill='%230b0f17'/%3E%3Ccircle cx='16' cy='17.5' r='8.5' fill='none' stroke='%230b0f17' stroke-width='3'/%3E%3Cpath d='M16 17.5 23.5 25.5' stroke='%230b0f17' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<script>
+  // theme before first paint: saved choice, otherwise dark (not synced or exported)
+  try { document.documentElement.dataset.theme = localStorage.getItem('quickmath.theme') || 'dark'; }
+  catch (e) { document.documentElement.dataset.theme = 'dark'; }
+</script>
+<link rel="stylesheet" href="css/style.css?v=2026-12-18.8">
 </head>
 <body>
 <header class="top">
-  <div class="brand">Quick Math <span>Training</span></div>
+  <a class="brand" href="./" data-view="home" aria-label="Quick Math, home">
+    <svg class="logo" id="logo-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--accent)"/><rect x="13.5" y="3.5" width="5" height="3" rx="1.2" fill="var(--logo-ink)"/><circle cx="16" cy="17.5" r="8.5" fill="none" stroke="var(--logo-ink)" stroke-width="3"/><path d="M16 17.5 23.5 25.5" stroke="var(--logo-ink)" stroke-width="3" stroke-linecap="round"/></svg>
+    <span class="wordmark">Quick<b>Math</b><small>Training</small></span>
+  </a>
   <nav class="nav">
     <button data-view="home">Train</button>
     <button data-view="custom">Custom</button>
     <button data-view="progress">Progress</button>
     <button data-view="tricks">Tricks</button>
+    <button id="theme-toggle" class="theme-toggle" title="Switch light / dark" aria-label="Switch light or dark mode">
+      <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+      <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></svg>
+    </button>
   </nav>
 </header>
 
@@ -119,9 +135,9 @@
 
 <footer class="foot">Progress is saved in this browser. Use Progress → Export to back it up or move it to another device.</footer>
 
-<script src="progress/progress.js?v=2026-12-18.3"></script>
-<script src="js/generators.js?v=2026-12-18.3"></script>
-<script src="js/presets.js?v=2026-12-18.3"></script>
-<script src="js/app.js?v=2026-12-18.3"></script>
+<script src="progress/progress.js?v=2026-12-18.8"></script>
+<script src="js/generators.js?v=2026-12-18.8"></script>
+<script src="js/presets.js?v=2026-12-18.8"></script>
+<script src="js/app.js?v=2026-12-18.8"></script>
 </body>
 </html>

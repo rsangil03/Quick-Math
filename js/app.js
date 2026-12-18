@@ -82,8 +82,8 @@
   function rankBadge(id) {
     if (!P) return '';
     var r = P.getRank(id);
-    if (!r) return '<span class="badge muted">Unranked</span>';
-    return '<span class="badge" style="background:' + r.color + '">' + esc(r.name) + (r.provisional ? '*' : '') + '</span>';
+    if (!r) return '<span class="rank none">Unranked</span>';
+    return '<span class="rank" style="--rc:' + r.color + '">' + esc(r.name) + (r.provisional ? '*' : '') + '</span>';
   }
   function bestOf(id) {
     if (!P) return null;
@@ -93,10 +93,11 @@
 
   function presetCard(p) {
     var best = bestOf(p.id);
-    return '<button class="card preset" data-start="' + esc(p.id) + '">' +
-      '<div class="card-top"><h3>' + esc(p.name) + '</h3>' + rankBadge(p.id) + '</div>' +
-      '<p>' + esc(p.desc || describe(p.settings)) + '</p>' +
-      '<div class="card-foot"><span>Target ' + esc(barFor(p)) + '</span>' + (best != null ? '<span>Best ' + best + '</span>' : '') + '</div>' +
+    return '<button class="preset" data-start="' + esc(p.id) + '">' +
+      '<span class="p-main"><span class="p-name">' + esc(p.name) + '</span><span class="p-desc">' + esc(p.desc || describe(p.settings)) + '</span></span>' +
+      '<span class="p-rank">' + rankBadge(p.id) + '</span>' +
+      '<span class="p-num"><small>Target</small>' + esc(barFor(p)) + '</span>' +
+      '<span class="p-num"><small>Best</small>' + (best != null ? best : '–') + '</span>' +
       '</button>';
   }
 
@@ -115,11 +116,11 @@
     } else if (due) {
       html += '<div class="streak"><button class="link" data-start="review">Review ' + due + ' past mistakes</button></div>';
     }
-    html += '<h2>Practice levels</h2><p class="sub">Short daily runs. Aim for 90% accuracy before moving up a level.</p><div class="grid">' + levels.map(presetCard).join('') + '</div>';
-    html += '<h2>Firm-style simulations</h2><p class="sub">Exact clocks and scoring of reported online tests. Formats are candidate-reported and can change.</p><div class="grid">' + firms.map(presetCard).join('') + '</div>';
+    html += '<div class="home-cols"><section><h2>Practice levels</h2><p class="sub">Short daily runs. Aim for 90% accuracy before moving up a level.</p><div class="plist">' + levels.map(presetCard).join('') + '</div></section>';
+    html += '<section><h2>Firm-style simulations</h2><p class="sub">Exact clocks and scoring of reported online tests. Formats are candidate-reported and can change.</p><div class="plist">' + firms.map(presetCard).join('') + '</div></section></div>';
     html += '<h2>My presets</h2>';
     if (T.customPresets.length) {
-      html += '<div class="grid">' + T.customPresets.map(function (p) {
+      html += '<div class="plist">' + T.customPresets.map(function (p) {
         return presetCard(p).replace('</button>', '') + '<span class="del" data-del="' + esc(p.id) + '" title="Delete preset">✕</span></button>';
       }).join('') + '</div>';
     } else {
@@ -412,7 +413,7 @@
       saveT(); renderHome(); return;
     }
     if (t.dataset.start) return startById(t.dataset.start);
-    if (t.dataset.view) return show(t.dataset.view);
+    if (t.dataset.view) { e.preventDefault(); return show(t.dataset.view); }
     if (t.dataset.opt != null && run) { var o = run.q.options[+t.dataset.opt]; return answer(o, o === run.q.answer); }
     if (t.dataset.diff) {
       var d = QM.DIFFICULTY[t.dataset.diff], f = $('#custom-form');
@@ -434,6 +435,18 @@
       show('home');
     }
   });
+
+  // light / dark theme (dark by default); stored outside the qm.* keys so it is not synced
+  function setTheme(th) {
+    document.documentElement.dataset.theme = th;
+    try { localStorage.setItem('quickmath.theme', th); } catch (e) { /* ignore */ }
+    var m = document.querySelector('meta[name=theme-color]');
+    if (m) m.content = th === 'light' ? '#f4f1ea' : '#1e1d1a';
+  }
+  document.getElementById('theme-toggle').addEventListener('click', function () {
+    setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+  });
+  if (document.documentElement.dataset.theme === 'light') setTheme('light');
 
   document.addEventListener('submit', function (e) {
     if (e.target.id !== 'custom-form') return;
