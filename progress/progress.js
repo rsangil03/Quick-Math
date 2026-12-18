@@ -24,7 +24,7 @@
 
   var KEY = 'qm.progress.v1';
   var VERSION = 1;
-  var BUILD = '2026-12-18.1';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
+  var BUILD = '2026-12-18.3';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
   var MAX_SESSIONS = 3000;          // history cap
   var KEEP_QUESTIONS_FOR = 60;      // keep per-question detail only for the latest N runs (storage size)
 
@@ -610,10 +610,11 @@
       var raw = String(code || '');
       code = raw.replace(/[^A-Za-z0-9+\/=_.:-]/g, '');
       if (!code) return Promise.reject(new Error('The box is empty. Long-press inside it and choose Paste, then press Merge.'));
-      var start = code.search(/QM[12][zj]:/);
+      // the prefix may arrive as "qm2z:" (iPhone/WhatsApp change the case of the first letters)
+      var start = code.search(/QM[12][ZJ]:/i);
       if (start < 0) return Promise.reject(new Error('That is not a Quick Math sync code (it should start with QM2). The box has ' +
         raw.length + ' characters starting with "' + raw.trim().slice(0, 12) + '".'));
-      code = code.slice(start);
+      code = code.slice(start, start + 5).toUpperCase().replace(/[ZJ]:$/, function (x) { return x.toLowerCase(); }) + code.slice(start + 5);
       var m = /^QM([12])([zj]):([A-Za-z0-9+\/=_-]+)(?:\.([0-9a-f]{8}))?$/.exec(code);
       var damaged = new Error('The code was changed on the way (chat apps like WhatsApp can alter long codes). Send it with Share → Notes, Mail or AirDrop, or as a file with Export/Import.');
       if (!m) return Promise.reject(damaged);
@@ -954,7 +955,7 @@
       try {
         if (navigator.clipboard && navigator.clipboard.readText) {
           navigator.clipboard.readText().then(function (t) {
-            if (t && /QM[12][zj]:/.test(t) && !ta.value) { ta.value = t; st.textContent = 'Code pasted from the clipboard. Press Merge.'; }
+            if (t && /QM[12][zj]:/i.test(t) && !ta.value) { ta.value = t; st.textContent = 'Code pasted from the clipboard. Press Merge.'; }
           }, function () {});
         }
       } catch (e) {}
