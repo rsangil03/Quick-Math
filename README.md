@@ -28,7 +28,8 @@ Optional online sync between devices: run `python3 server/sync_server.py` (it al
 
 ## What's inside
 
-- **Practice levels 1–4**: Foundations, Zetamac classic, Advanced, Expert mix.
+- **Practice levels 1–5**: Foundations, Zetamac classic, Advanced, Expert mix, Elite (4-digit, 2-digit × 2-digit, +1 / −1).
+- **Topic levels**: one area at a time (add & subtract, multiplication, division, decimals, fractions, percentages, missing operand, sequences, hard sequences), each ranked with its own target.
 - **Firm-style simulations**: Optiver 80 in 8, Akuna 80 in 8 (typed), Flow Traders 60 in 6, Flow Traders sequences, Maven-style, IMC sequences. Clocks and scoring follow candidate reports; targets are editable (Progress → Edit score bars).
 - **Number sequences**: 23 pattern families modelled on Flow Traders / IMC / Optiver sequence tests (arithmetic, geometric, primes and prime gaps, growing multipliers and divisors, three-step cycles, fraction patterns, digit sums, 2ⁿ ± n, triangular and n(n+1), recurrences…). Difficulty: easy, medium, hard, mixed, or ramp (easy → hard, used by the IMC simulation). Multiple-choice options include the answers of tempting wrong rules.
 - **Custom drills**: choose question types (add, subtract, multiply, divide, decimals, fractions, percentages, missing operand, sequences), number ranges, time or question count, typed or multiple choice, penalty, skipping. Save them as your own presets.
@@ -49,6 +50,6 @@ Saved in the browser's localStorage (keys starting with `qm.`). Use Progress →
 - `index.html` – page and Tricks content
 - `css/style.css` – styles (follows your system light/dark mode)
 - `js/generators.js` – question generators, multiple-choice options, answer checking
-- `js/presets.js` – levels and firm simulations (edit here to add or change presets)
+- `js/presets.js` – levels, topic levels and firm simulations (edit here to add or change presets)
 - `js/app.js` – screens and the timed session engine
 - `progress/progress.js` – ranks, bests, streaks, history, backup

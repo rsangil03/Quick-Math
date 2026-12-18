@@ -105,6 +105,7 @@
   function renderHome() {
     var levels = QM.PRESETS.filter(function (p) { return p.group === 'levels'; });
     var firms = QM.PRESETS.filter(function (p) { return p.group === 'firms'; });
+    var topics = QM.PRESETS.filter(function (p) { return p.group === 'topics'; });
     var due = dueMistakes().length;
     var streak = P ? P.getStreak() : null;
     var html = '';
@@ -119,6 +120,9 @@
     }
     html += '<div class="home-cols"><section><h2>Practice levels</h2><p class="sub">Short daily runs. Aim for 90% accuracy before moving up a level.</p><div class="plist">' + levels.map(presetCard).join('') + '</div></section>';
     html += '<section><h2>Firm-style simulations</h2><p class="sub">Exact clocks and scoring of reported online tests. Formats are candidate-reported and can change.</p><div class="plist">' + firms.map(presetCard).join('') + '</div></section></div>';
+    html += '<section><h2>Topic levels</h2><p class="sub">One area at a time. Use them to fix the weak spots your Progress page shows. Targets are guesses you can edit.</p><div class="plist home-cols">' +
+      '<div>' + topics.slice(0, Math.ceil(topics.length / 2)).map(presetCard).join('') + '</div>' +
+      '<div>' + topics.slice(Math.ceil(topics.length / 2)).map(presetCard).join('') + '</div></div></section>';
     html += '<h2>My presets</h2>';
     if (T.customPresets.length) {
       html += '<div class="plist">' + T.customPresets.map(function (p) {
@@ -362,7 +366,7 @@
     if (answered >= 10) {
       if (acc < 0.9) html += '<p class="tip">Accuracy below 90%. Slow down a little: in timed tests a wrong answer usually costs more than the seconds you save.</p>';
       else if (P && result && result.rank && !result.rank.provisional && result.rank.accuracy >= 0.9 && result.rank.ratio >= 1.05 && r.p.group === 'levels') {
-        html += '<p class="tip">90%+ accuracy and above target over your last runs: time to try the next level.</p>';
+        html += '<p class="tip">' + (r.p.id === 'lvl5' ? '90%+ accuracy and above target on Elite: you are ready for the firm tests. Raise the target in Progress to keep pushing.' : '90%+ accuracy and above target over your last runs: time to try the next level.') + '</p>';
       }
     }
     var wrong = r.log.filter(function (x) { return !x.ok && !x.skipped; });
