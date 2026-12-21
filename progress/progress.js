@@ -24,7 +24,7 @@
 
   var KEY = 'qm.progress.v1';
   var VERSION = 1;
-  var BUILD = '2026-12-21.9';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
+  var BUILD = '2026-12-21.10';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
   var MAX_SESSIONS = 3000;          // history cap
   var KEEP_QUESTIONS_FOR = 100;      // keep per-question detail only for the latest N runs (storage size)
 
@@ -83,6 +83,15 @@
     if (!d.settings.bars || typeof d.settings.bars !== 'object') d.settings.bars = {};
     // removed runs: id -> time removed. Kept so a sync with another device does not bring them back.
     if (!d.deleted || typeof d.deleted !== 'object') d.deleted = {};
+    // better error classifier (v2): relabel automatic guesses the user never edited
+    if (d.errVer !== 2) {
+      d.sessions.forEach(function (x) {
+        if (!x.questions || (x.errsAt && x.errsAt !== x.endedAt)) return;
+        x.questions.forEach(function (q) { if (!q.ok) { var e = guessError(q); if (e) q.err = e; else delete q.err; } });
+        x.errs = errCounts(x.questions); x.errsAt = x.endedAt;
+      });
+      d.errVer = 2;
+    }
     d.version = VERSION;
     return d;
   }
@@ -98,30 +107,209 @@
 
   // ---------- helpers ----------
   // ---------- error labels ----------
-  var ERR_KINDS = [['fact', 'Fact'], ['carry', 'Carry'], ['method', 'Method'], ['misread', 'Misread']];
+  // Five types, each with its own fix. A wrong answer is checked against the mistakes people typically
+  // make with those numbers (lost carry or borrow, a wrong table fact, the decimal point in the wrong place,
+  // the wrong method, or a different question solved), using the question's own numbers.
+  var ERR_KINDS = [['fact', 'Fact'], ['carry', 'Carry'], ['place', 'Place value'], ['method', 'Method'], ['misread', 'Misread']];
   var ERR_FIX = {
-    fact: 'Drill that fact set in Tricks → Fact base.',
-    carry: 'Round and compensate, or work left to right. Practise with more carries.',
-    method: 'Try that section\u2019s Which way? in Tricks.',
-    misread: 'Read the whole question before you start. It is attention, not maths.'
+    fact: 'A basic fact came out wrong (like 7 × 8 = 54). Drill that set in Tricks → Fact base until it is instant.',
+    carry: 'A carry or borrow got lost. Work left to right and fold each carry into the running total as you go, or round and compensate (68 + 57 = 70 + 55).',
+    place: 'Right digits, wrong size: the decimal point or the zeros. Estimate the size first (round both numbers), then place the point.',
+    method: 'The approach was wrong, not a slip. Learn that section\u2019s method in Tricks and do its Which way?',
+    misread: 'You answered a different question (other operation, swapped digits, wrong number). Read the whole question once before you start.'
   };
-  function num(x) { var v = parseFloat(String(x == null ? '' : x).replace(/[^0-9.\-]/g, '')); return isFinite(v) ? v : null; }
-  // A first guess at why an answer was wrong. The user can change it.
+  function pnum(s) {
+    s = String(s == null ? '' : s).trim().replace(/,/g, '.').replace(/[\u2212\u2013]/g, '-');
+    var m = s.match(/^(-?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+    if (m) return +m[2] ? +m[1] / +m[2] : null;
+    if (!/^-?\d*\.?\d+%?$/.test(s)) return null;
+    var v = parseFloat(s); return isFinite(v) ? v : null;
+  }
+  function near(x, y) { return x != null && y != null && Math.abs(x - y) <= 1e-6 * Math.max(1, Math.abs(y)); }
+  function decs(x) { var t = String(+(+x).toFixed(8)); return t.indexOf('.') < 0 ? 0 : t.split('.')[1].length; }
+  function revDigits(n) { var s = String(n); return s.indexOf('.') >= 0 || s.length < 2 ? null : +s.split('').reverse().join(''); }
+  // a OP b in the prompt; fractions stay as numbers
+  function parseQ(p) {
+    p = String(p || '').replace(/[\u2212\u2013]/g, '-').replace(/\u00d7/g, '*').replace(/\u00f7/g, '/').replace(/\s*=\s*$/, '').trim();
+    var N = '(\\d+(?:\\.\\d+)?(?:\\/\\d+)?)', m;
+    var f = function (x) { return pnum(x); };
+    if ((m = p.match(new RegExp('^' + N + ' ([-+*/]) ' + N + '$')))) return { t: 'bin', op: m[2], a: f(m[1]), b: f(m[3]), fa: m[1], fb: m[3] };
+    if ((m = p.match(new RegExp('^' + N + ' ([-+*/]) \\? = ' + N + '$')))) return { t: 'miss2', op: m[2], a: f(m[1]), c: f(m[3]) };
+    if ((m = p.match(new RegExp('^\\? ([-+*/]) ' + N + ' = ' + N + '$')))) return { t: 'miss1', op: m[1], b: f(m[2]), c: f(m[3]) };
+    if ((m = p.match(new RegExp('^' + N + '% of ' + N + '$')))) return { t: 'pctof', p: f(m[1]), n: f(m[2]) };
+    if ((m = p.match(new RegExp('^' + N + ' is what % of ' + N + '$')))) return { t: 'whatpct', x: f(m[1]), y: f(m[2]) };
+    if ((m = p.match(new RegExp('^' + N + ' (increased|decreased) by ' + N + '%$')))) return { t: 'pctchg', n: f(m[1]), up: m[2] === 'increased', p: f(m[3]) };
+    if ((m = p.match(/^(\d+)\/(\d+) of (\d+(?:\.\d+)?)$/))) return { t: 'fracof', u: +m[1], d: +m[2], n: +m[3] };
+    if ((m = p.match(/^(\d+)\/(\d+) as a decimal$/))) return { t: 'fdec', u: +m[1], d: +m[2] };
+    return null;
+  }
+  function calc(op, a, b) { return op === '+' ? a + b : op === '-' ? a - b : op === '*' ? a * b : b ? a / b : null; }
+  // compare digit columns of two integers: how many differ, and whether every difference is a carry-sized ±1
+  function columns(x, y) {
+    var s = String(Math.abs(x)), t = String(Math.abs(y)), L = Math.max(s.length, t.length);
+    s = s.padStart(L, '0'); t = t.padStart(L, '0');
+    var n = 0, ones = true;
+    for (var i = 0; i < L; i++) if (s[i] !== t[i]) { n++; var dd = Math.abs(+s[i] - +t[i]); if (dd !== 1 && dd !== 9) ones = false; }
+    return { n: n, ones: ones };
+  }
+  function isPow10(r) { if (!(r > 0)) return false; var k = Math.log(r) / Math.LN10; return Math.abs(k - Math.round(k)) < 1e-9 && Math.round(k) !== 0; }
+  // Typing slip: swapped neighbours, or one digit dropped or doubled
+  function typo(g, a) {
+    if (g === a) return false;
+    if (g.length === a.length) {
+      var d = []; for (var i = 0; i < g.length; i++) if (g[i] !== a[i]) d.push(i);
+      return d.length === 2 && d[1] === d[0] + 1 && g[d[0]] === a[d[1]] && g[d[1]] === a[d[0]];
+    }
+    var lo = g.length < a.length ? g : a, hi = g.length < a.length ? a : g;
+    if (hi.length !== lo.length + 1 || lo.length < 2) return false;
+    for (var j = 0; j < hi.length; j++) if (hi.slice(0, j) + hi.slice(j + 1) === lo) return true;
+    return false;
+  }
+  // + − × on numbers: carry, fact or method from the size and shape of the difference
+  function arith(op, a, b, A, G) {
+    var k = Math.pow(10, Math.max(decs(a), decs(b), decs(A), decs(G)));
+    var ai = Math.round(a * k), bi = Math.round(b * k), Ai = Math.round(A * k), Gi = Math.round(G * k);
+    if (op === '*') { k = Math.pow(10, Math.max(decs(A), decs(G))); Ai = Math.round(A * k); Gi = Math.round(G * k); }
+    var diff = Gi - Ai, ad = Math.abs(diff), col = columns(Gi, Ai);
+    if (op === '+' || op === '-') {
+      // column-by-column without carrying (lost carry), or smaller-from-larger digit (lost borrow)
+      var s = String(Math.abs(ai)), t = String(Math.abs(bi)), L = Math.max(s.length, t.length), nc = '', sl = '';
+      s = s.padStart(L, '0'); t = t.padStart(L, '0');
+      for (var i = 0; i < L; i++) { nc += op === '+' ? (+s[i] + +t[i]) % 10 : (+s[i] - +t[i] + 10) % 10; sl += Math.abs(+s[i] - +t[i]); }
+      if (op === '+' && +nc === Gi) return 'carry';
+      if (op === '-' && +sl === Gi) return 'carry';
+      if (ad >= 10 && isPow10(ad)) return 'carry';
+      if (col.n && col.ones && ad >= 10) return 'carry';
+      if (col.n === 1) return 'fact';
+      if (ad < 10) return 'fact';
+      return ad <= Math.abs(Ai) * 0.15 ? 'carry' : 'method';
+    }
+    // multiplication
+    var small = Math.min(Math.abs(a), Math.abs(b)), big = Math.max(Math.abs(a), Math.abs(b));
+    if (big <= 12 && a === Math.round(a) && b === Math.round(b)) return 'fact';           // a times-table fact
+    if (ad >= 10 && isPow10(ad)) return 'carry';
+    var ua = Math.round(Math.abs(a) * Math.pow(10, decs(a))), ub = Math.round(Math.abs(b) * Math.pow(10, decs(b)));
+    for (var p = 1; p <= 100000; p *= 10) for (var m = 1; m <= 9; m++) {
+      if (ad === m * ua * p || ad === m * ub * p) return 'fact';                                  // one partial product off by m groups
+    }
+    if (col.n === 1 && !col.ones) return 'fact';
+    if (col.n && col.ones) return 'carry';
+    return ad <= Math.abs(Ai) * 0.1 ? 'fact' : 'method';
+  }
   function guessError(q) {
     if (!q || q.ok) return null;
-    var g = String(q.given == null ? '' : q.given).trim(), a = String(q.answer == null ? '' : q.answer).trim();
-    if (!g) return 'misread';
-    var gd = g.replace(/[^0-9]/g, ''), ad = a.replace(/[^0-9]/g, '');
-    if (gd && gd.length === ad.length && gd !== ad && gd.split('').sort().join('') === ad.split('').sort().join('')) return 'misread';
-    var gv = num(g), av = num(a);
-    if (gv == null || av == null) return 'method';
-    if (gv === -av) return 'misread';
-    var diff = Math.abs(gv - av);
-    if (!diff) return 'misread';
-    var lg = Math.log(diff) / Math.LN10;
-    if (Math.abs(lg - Math.round(lg)) < 1e-9 && Math.abs(av) >= 10 && diff < Math.abs(av)) return 'carry';
-    if (Math.abs(av) >= 10 && diff >= Math.abs(av) * 0.5) return 'method';
-    return 'fact';
+    var gs = String(q.given == null ? '' : q.given).trim(), as = String(q.answer == null ? '' : q.answer).trim();
+    if (!gs) return null;
+    var tag = String(q.tag || '');
+    if (/^Sequence|^Letters/.test(tag)) {
+      var gn = pnum(gs), an = pnum(as);
+      if (gn != null && an != null && typo(gs, as)) return 'misread';
+      return gn != null && an != null && Math.abs(gn - an) <= Math.max(2, Math.abs(an) * 0.05) ? 'fact' : 'method';
+    }
+    var G = pnum(gs), A = pnum(as);
+    if (G == null || A == null) return 'misread';
+    if (near(G, -A)) return 'misread';
+    var gd = gs.replace(/[^0-9]/g, ''), ad = as.replace(/[^0-9]/g, '');
+    // checked after the question's own likely mistakes: right digits at the wrong size, or a typing slip
+    var shape = function () {
+      if (A !== 0 && G !== 0 && isPow10(Math.abs(G / A)) && Math.abs(G / A) <= 1e4 && Math.abs(A / G) <= 1e4) return 'place';
+      if (gd && ad && typo(gd, ad)) return 'misread';
+      return null;
+    };
+    var P = parseQ(q.prompt);
+    if (!P) return shape() || (Math.abs(G - A) <= Math.abs(A) * 0.1 ? 'fact' : 'method');
+    var alt = function (v, kind) { return near(G, v) ? kind : null; }, r;
+    if (P.t === 'bin') {
+      var a = P.a, b = P.b, op = P.op, frac = /\//.test(P.fa + P.fb);
+      // another operation on the same numbers, or the numbers read the wrong way round
+      if (frac) {
+        var fa0 = P.fa.split('/'), fb0 = P.fb.split('/');
+        if (fa0.length === 2 && fb0.length === 2 && (op === '+' || op === '-') && (r = alt(calc(op, +fa0[0], +fb0[0]) / calc(op, +fa0[1], +fb0[1]), 'method'))) return r;
+        if (op === '/' && ((r = alt(a * b, 'method')) || (r = alt(b / a, 'method')))) return r;
+      }
+      var ops = ['+', '-', '*', '/'];
+      for (var i = 0; i < ops.length; i++) if (ops[i] !== op && (r = alt(calc(ops[i], a, b), 'misread'))) return r;
+      if (op === '-' || op === '/') if ((r = alt(calc(op, b, a), 'misread'))) return r;
+      var ra = revDigits(a), rb = revDigits(b);
+      if (ra != null && (r = alt(calc(op, ra, b), 'misread'))) return r;
+      if (rb != null && (r = alt(calc(op, a, rb), 'misread'))) return r;
+      if (frac) {
+        var fa = P.fa.split('/'), fb = P.fb.split('/');
+        if (fa.length === 2 && fb.length === 2) {
+          if ((op === '+' || op === '-') && (r = alt(calc(op, +fa[0], +fb[0]) / calc(op, +fa[1], +fb[1]), 'method'))) return r;   // added across
+          if (op === '/' && (r = alt(a * b, 'method'))) return r;
+          if (op === '/' && (r = alt(b / a, 'method'))) return r;   // flipped the wrong fraction
+        }
+        return shape() || (Math.abs(G - A) <= Math.abs(A) * 0.15 ? 'fact' : 'method');
+      }
+      if ((op === '+' || op === '-') && a === Math.round(a) && b === Math.round(b)) {
+        // column by column without the carry, or the smaller digit taken from the larger (a skipped borrow)
+        var cs = String(a), ct = String(b), cL = Math.max(cs.length, ct.length), nc = '', sl = '';
+        cs = cs.padStart(cL, '0'); ct = ct.padStart(cL, '0');
+        for (var ci = 0; ci < cL; ci++) { nc += op === '+' ? (+cs[ci] + +ct[ci]) % 10 : (+cs[ci] - +ct[ci] + 10) % 10; sl += Math.abs(+cs[ci] - +ct[ci]); }
+        if ((op === '+' && +nc === G) || (op === '-' && (+sl === G || +nc === G))) return 'carry';
+        if (arith(op, a, b, A, G) === 'carry' && !typo(gd, ad)) return 'carry';
+      }
+      if ((op === '+' || op === '-') && a === Math.round(a) && b === Math.round(b)) {
+        var lost = arith(op, a, b, A, G);
+        if (lost === 'carry' && String(Math.abs(G)).length < String(Math.abs(A)).length) return 'carry';   // the top carry dropped
+      }
+      if ((r = shape())) return r;
+      // a decimal point lined up wrongly in + or −
+      if ((op === '+' || op === '-') && (decs(a) || decs(b))) {
+        var sh = [10, 0.1, 100, 0.01];
+        for (var s2 = 0; s2 < sh.length; s2++) if (alt(calc(op, a * sh[s2], b), 1) || alt(calc(op, a, b * sh[s2]), 1)) return 'place';
+      }
+      if (op === '*' && (decs(a) || decs(b))) {
+        for (var e = -3; e <= 3; e++) if (e && alt(A * Math.pow(10, e), 1)) return 'place';
+      }
+      if (op === '/') {
+        if ((r = shape())) return r;
+        if (A === Math.round(A) && Math.abs(G - A) === 1) return 'fact';
+        if (G === Math.round(G) && Math.abs(G * b - a) < Math.abs(b) && Math.abs(G - A) < 1) return 'fact';
+        if (A === Math.round(A) && Math.abs(G - A) <= 3 && b <= 12) return 'fact';
+        if (A === Math.round(A) && G === Math.round(G)) {
+          // check the multiplication back: G × b close to a means a slip in one step
+          var back = columns(Math.round(G * b), Math.round(a));
+          if (back.n === 1) return 'fact';
+        }
+        return Math.abs(G - A) <= Math.abs(A) * 0.1 ? 'carry' : 'method';
+      }
+      return arith(op, a, b, A, G);
+    }
+    if (P.t === 'miss2' || P.t === 'miss1') {
+      // x op ? = c : using the same operation instead of its inverse is a method error
+      var x = P.t === 'miss2' ? P.a : P.b, c = P.c, o = P.op;
+      if ((r = alt(calc(o, x, c), 'method')) || (r = alt(calc(o, c, x), 'method'))) return r;
+      if ((r = shape())) return r;
+      if (o === '+') return arith('-', c, x, A, G);
+      if (o === '-') return P.t === 'miss2' ? arith('-', x, c, A, G) : arith('+', c, x, A, G);
+      if (o === '*') return Math.abs(G - A) <= Math.abs(A) * 0.1 ? 'carry' : (A === Math.round(A) && Math.abs(G - A) === 1 ? 'fact' : 'method');
+      if (o === '/') return P.t === 'miss2' ? (Math.abs(G - A) <= Math.max(1, Math.abs(A) * 0.1) ? 'fact' : 'method') : arith('*', x, c, A, G);
+    }
+    if (P.t === 'pctof') {
+      if ((r = alt(P.n / P.p * 100, 'method')) || (r = alt(P.n - P.p / 100 * P.n, 'method'))) return r;
+      return shape() || (Math.abs(G - A) <= Math.abs(A) * 0.1 ? 'fact' : 'method');
+    }
+    if (P.t === 'whatpct') {
+      if ((r = alt(P.y / P.x * 100, 'method')) || (r = alt(100 - A, 'method'))) return r;
+      return shape() || (Math.abs(G - A) <= Math.abs(A) * 0.1 ? 'fact' : 'method');
+    }
+    if (P.t === 'pctchg') {
+      var ch = P.n * P.p / 100;
+      if ((r = alt(ch, 'method')) || (r = alt(P.up ? P.n + P.p : P.n - P.p, 'method'))) return r;
+      if ((r = alt(P.up ? P.n - ch : P.n + ch, 'misread'))) return r;
+      return shape() || (Math.abs(G - A) <= Math.abs(A) * 0.05 ? 'fact' : 'method');
+    }
+    if (P.t === 'fracof') {
+      if ((r = alt(P.n / P.d, 'method')) || (r = alt(P.n * P.u, 'method')) || (r = alt(P.n * P.d / P.u, 'method'))) return r;
+      return shape() || (Math.abs(G - A) <= Math.abs(A) * 0.1 ? 'fact' : 'method');
+    }
+    if (P.t === 'fdec') {
+      if ((r = alt(P.d / P.u, 'misread'))) return r;
+      return shape() || (Math.abs(G - A) <= Math.abs(A) * 0.15 ? 'fact' : 'method');
+    }
+    return 'method';
   }
   function errCounts(qs) { var c = {}; (qs || []).forEach(function (q) { if (!q.ok && q.err) c[q.err] = (c[q.err] || 0) + 1; }); return c; }
 

@@ -186,7 +186,7 @@
     var lastRun = P && P.getHistory({ presetId: lv.id, limit: 1 })[0], today = new Date().toDateString();
     var reviewed = lastRun && T.reviewed && T.reviewed[lastRun.id];
     html += lastRun && new Date(lastRun.endedAt).toDateString() === today
-      ? row(!!reviewed, 'Review', 'Go through your last run: mistakes and slowest answers. Sort each mistake: fact, carry, method or misread', '<button class="tk-btn" data-review-run="' + esc(lastRun.id) + '">Open</button>')
+      ? row(!!reviewed, 'Review', 'Go through your last run: mistakes and slowest answers. Check the type of each mistake: fact, carry, place value, method or misread', '<button class="tk-btn" data-review-run="' + esc(lastRun.id) + '">Open</button>')
       : row(false, 'Review', '<small>After today\'s level run, look over its mistakes and slowest answers.</small>', '');
     if (streak >= 3 && next) html += '<p class="tip">You beat the target 3 runs in a row with 90%+ accuracy: ready for <button class="link" data-start="' + next.id + '">' + esc(next.name) + '</button>.</p>';
     return html + '</section>';
@@ -584,7 +584,7 @@
   function errorSummary() {
     if (!P || !P.errorSummary) return '';
     var e = P.errorSummary(30);
-    if (!e.total) return '<h3>Error types</h3><p class="sub">No labelled mistakes in the last 30 days. After a run, each mistake gets a type (fact, carry, method or misread) that you can change.</p>';
+    if (!e.total) return '<h3>Error types</h3><p class="sub">No labelled mistakes in the last 30 days. After a run, each mistake gets a type (fact, carry, place value, method or misread) that you can change.</p>';
     var ks = P.ERR_KINDS.filter(function (k) { return e.counts[k[0]]; }).sort(function (a, b) { return e.counts[b[0]] - e.counts[a[0]]; });
     return '<h3>Error types</h3><p class="sub">Last 30 days, ' + e.total + ' mistake' + (e.total === 1 ? '' : 's') + ' in ' + e.runs + ' run' + (e.runs === 1 ? '' : 's') + '. Fix the biggest group first.</p>' +
       '<table class="tbl errsum">' + ks.map(function (k) {

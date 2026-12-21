@@ -13,7 +13,7 @@
   try { document.documentElement.dataset.theme = localStorage.getItem('quickmath.theme') || 'dark'; }
   catch (e) { document.documentElement.dataset.theme = 'dark'; }
 </script>
-<link rel="stylesheet" href="css/style.css?v=2026-12-21.9">
+<link rel="stylesheet" href="css/style.css?v=2026-12-21.10">
 </head>
 <body>
 <header class="top">
@@ -160,12 +160,13 @@
 
       <article class="tk-sec" id="tk-errors">
         <header><h3>Label your errors</h3></header>
-        <p class="sub">Most mistakes happen at carries and borrows. After each run the app labels every mistake with one of these four types (a guess you can change), and Progress shows which type you make most. Each needs a different fix.</p>
+        <p class="sub">Most mistakes happen at carries and borrows. After each run the app labels every mistake with one of these five types (a guess you can change), and Progress shows which type you make most. Each needs a different fix.</p>
         <dl>
           <dt>Fact</dt><dd>You recalled a fact wrong.<code>7 × 8 = 54</code>Fix: the Fact base drill for that set.</dd>
           <dt>Carry</dt><dd>You lost a carry or a borrow.<code>68 + 57 = 115</code>Fix: round and compensate, or work left to right.</dd>
-          <dt>Method</dt><dd>You used a slow method for those numbers.<code>Counting up on 502 − 18</code>Fix: that section's Which way?</dd>
-          <dt>Misread</dt><dd>You solved a different problem.<code>Answered 6 × 9 for 6 × 8</code>Fix: slow down the first glance. It is attention, not maths.</dd>
+          <dt>Place value</dt><dd>Right digits, wrong size: the decimal point or the zeros.<code>2.76 ÷ 0.6 = 0.46</code>Fix: estimate the size first (round both numbers), then place the point.</dd>
+          <dt>Method</dt><dd>The approach was wrong, not a slip.<code>340 decreased by 40% = 136</code>(136 is only the change). Fix: that section's tricks and its Which way?</dd>
+          <dt>Misread</dt><dd>You solved a different problem, or typed it wrong.<code>52 − 18 = 70</code>(added instead). Fix: read the whole question once before you start. It is attention, not maths.</dd>
         </dl>
       </article>
 
@@ -195,10 +196,10 @@
 
 <footer class="foot">Progress is saved in this browser. Use Progress → Export to back it up or move it to another device.</footer>
 
-<script src="progress/progress.js?v=2026-12-21.9"></script>
-<script src="js/generators.js?v=2026-12-21.9"></script>
-<script src="js/presets.js?v=2026-12-21.9"></script>
-<script src="js/tricks.js?v=2026-12-21.9"></script>
-<script src="js/app.js?v=2026-12-21.9"></script>
+<script src="progress/progress.js?v=2026-12-21.10"></script>
+<script src="js/generators.js?v=2026-12-21.10"></script>
+<script src="js/presets.js?v=2026-12-21.10"></script>
+<script src="js/tricks.js?v=2026-12-21.10"></script>
+<script src="js/app.js?v=2026-12-21.10"></script>
 </body>
 </html>

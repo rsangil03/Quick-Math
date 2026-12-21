@@ -135,7 +135,7 @@
   };
   T.sq5 = function () {
     var a = R(1, 12), n = 10 * a + 5;
-    return num(n + '²', n * n, ['Tens part ' + a + ' × next number ' + (a + 1) + ' = ' + a * (a + 1), 'Then write 25', '= ' + a * (a + 1) + '25']);
+    return num(n + '²', n * n, ['Tens part ' + a + ' × next number ' + (a + 1) + ' = ' + a * (a + 1), 'Then say 25 on the end', '= ' + a * (a + 1) + '25']);
   };
   T.sq50 = function () {
     var k; do { k = R(-9, 9); } while (k === 0);
