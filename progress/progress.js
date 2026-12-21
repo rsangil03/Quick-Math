@@ -24,7 +24,7 @@
 
   var KEY = 'qm.progress.v1';
   var VERSION = 1;
-  var BUILD = '2026-12-21.3';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
+  var BUILD = '2026-12-21.5';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
   var MAX_SESSIONS = 3000;          // history cap
   var KEEP_QUESTIONS_FOR = 100;      // keep per-question detail only for the latest N runs (storage size)
 
@@ -97,6 +97,34 @@
   }
 
   // ---------- helpers ----------
+  // ---------- error labels ----------
+  var ERR_KINDS = [['fact', 'Fact'], ['carry', 'Carry'], ['method', 'Method'], ['misread', 'Misread']];
+  var ERR_FIX = {
+    fact: 'Drill that fact set in Tricks → Fact base.',
+    carry: 'Round and compensate, or work left to right. Practise with more carries.',
+    method: 'Try that section\u2019s Which way? in Tricks.',
+    misread: 'Read the whole question before you start. It is attention, not maths.'
+  };
+  function num(x) { var v = parseFloat(String(x == null ? '' : x).replace(/[^0-9.\-]/g, '')); return isFinite(v) ? v : null; }
+  // A first guess at why an answer was wrong. The user can change it.
+  function guessError(q) {
+    if (!q || q.ok) return null;
+    var g = String(q.given == null ? '' : q.given).trim(), a = String(q.answer == null ? '' : q.answer).trim();
+    if (!g) return 'misread';
+    var gd = g.replace(/[^0-9]/g, ''), ad = a.replace(/[^0-9]/g, '');
+    if (gd && gd.length === ad.length && gd !== ad && gd.split('').sort().join('') === ad.split('').sort().join('')) return 'misread';
+    var gv = num(g), av = num(a);
+    if (gv == null || av == null) return 'method';
+    if (gv === -av) return 'misread';
+    var diff = Math.abs(gv - av);
+    if (!diff) return 'misread';
+    var lg = Math.log(diff) / Math.LN10;
+    if (Math.abs(lg - Math.round(lg)) < 1e-9 && Math.abs(av) >= 10 && diff < Math.abs(av)) return 'carry';
+    if (Math.abs(av) >= 10 && diff >= Math.abs(av) * 0.5) return 'method';
+    return 'fact';
+  }
+  function errCounts(qs) { var c = {}; (qs || []).forEach(function (q) { if (!q.ok && q.err) c[q.err] = (c[q.err] || 0) + 1; }); return c; }
+
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
   function median(a) {
     if (!a.length) return 0;
@@ -393,6 +421,7 @@
       var info = presetInfo(d, presetId, input);
       var score = info.scoring === 'net' ? correct - wrong : correct;
       var questions = Array.isArray(input.questions) ? input.questions : null;
+      if (questions) questions.forEach(function (q) { if (!q.ok && !q.err) { var e = guessError(q); if (e) q.err = e; } });
       var runStreak = null, okMs = null;
       if (questions) {
         var cur = 0; runStreak = 0; var ms = 0, n = 0;
@@ -423,6 +452,7 @@
         unranked: !!input.unranked,
         meta: input.meta || null
       };
+      if (questions) { session.errs = errCounts(questions); session.errsAt = endedAt; }
 
       var bestsBefore = computeBests(d, presetId);
       var rankBefore = computeRank(d, presetId);
@@ -455,6 +485,35 @@
       };
     },
 
+    ERR_KINDS: ERR_KINDS,
+    ERR_FIX: ERR_FIX,
+    guessError: guessError,
+    // Set the error label of one wrong answer (idx = position in session.questions).
+    setErrorLabel: function (id, idx, label) {
+      var d = load(), s = d.sessions.filter(function (x) { return x.id === id; })[0];
+      if (!s || !s.questions || !s.questions[idx]) return false;
+      if (label) s.questions[idx].err = label; else delete s.questions[idx].err;
+      s.errs = errCounts(s.questions); s.errsAt = Date.now();
+      save(d);
+      return true;
+    },
+    // Error label totals over the last `days` days (and optionally one preset).
+    errorSummary: function (days, presetId) {
+      var d = load(), since = Date.now() - (days || 30) * 86400000, c = {}, n = 0, runs = 0;
+      d.sessions.forEach(function (s) {
+        if (s.endedAt < since || !s.errs || (presetId && s.presetId !== presetId)) return;
+        runs++;
+        Object.keys(s.errs).forEach(function (k) { c[k] = (c[k] || 0) + s.errs[k]; n += s.errs[k]; });
+      });
+      return { counts: c, total: n, runs: runs };
+    },
+    // Open History with one run's details showing.
+    focusRun: function (id) {
+      HIST.open = true; HIST.page = 1; HIST.detail = id; HIST.confirm = null;
+      HIST.f = { test: '', cat: '', period: 'all', kind: 'all', result: 'all', sort: 'new' };
+      var d = load(), i = d.sessions.length - 1 - d.sessions.map(function (s) { return s.id; }).indexOf(id);
+      if (i >= PAGE) HIST.page = Math.ceil((i + 1) / PAGE);
+    },
     // Remove one run for good (ranks, bests and streaks are recomputed from the runs that remain).
     deleteSession: function (id) {
       var d = load(), n = d.sessions.length;
@@ -580,7 +639,13 @@
         var ids = {}, sig = {};
         d.sessions.forEach(function (s) { ids[s.id] = 1; sig[s.presetId + '|' + s.endedAt] = 1; });
         var added = 0;
+        var byId = {}; d.sessions.forEach(function (s) { byId[s.id] = s; });
         incoming.sessions.forEach(function (s) {
+          var mine = byId[s.id];
+          if (mine && s.errs && (s.errsAt || 0) > (mine.errsAt || 0)) {
+            mine.errs = s.errs; mine.errsAt = s.errsAt;
+            if (mine.questions && s.questions && s.questions.length === mine.questions.length) mine.questions.forEach(function (q, i) { if (s.questions[i].err) q.err = s.questions[i].err; });
+          }
           if (ids[s.id] || sig[s.presetId + '|' + s.endedAt] || d.deleted[s.id]) return;
           d.sessions.push(s); added++;
         });
@@ -776,6 +841,8 @@
     '.qm-p button.qm-link{border:0;background:none;padding:2px 0;color:var(--qm-accent,#2563eb);text-decoration:underline;text-underline-offset:3px;font-size:13px}',
     '.qm-p .qm-hsum{margin:4px 0 6px}',
     '.qm-p .qm-hspark{color:var(--qm-muted,#6b7280);margin:2px 0 6px}',
+    '.qm-p select.qm-err{font:inherit;font-size:12px;padding:1px 4px;background:transparent;color:inherit;border:1px solid var(--qm-line,#ddd);border-radius:3px}',
+    '.qm-p .qm-errmix{margin-top:6px}',
     '.qm-p tr.qm-day td{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--qm-muted,#6b7280);padding-top:14px;border-bottom:0}',
     '.qm-p tr.qm-hrow{cursor:pointer}',
     '.qm-p tr.qm-hrow:hover td{background:var(--qm-hover,rgba(127,127,127,.06))}',
@@ -798,7 +865,7 @@
     '.qm-p button.qm-dlink{color:var(--qm-bad,#b8402f)}', '.qm-p .qm-runact span{flex:1 1 100%}',
     '.qm-p button.qm-danger{color:#fff;background:var(--qm-bad,#b8402f);border-color:var(--qm-bad,#b8402f)}',
     '.qm-p table.qm-hist th,.qm-p table.qm-hist td:first-child{white-space:nowrap}',
-    '@media (max-width:640px){.qm-p table.qm-hist .qm-rw{display:none}.qm-p table.qm-hist th,.qm-p table.qm-hist td{padding:6px 5px}}',
+    '@media (max-width:640px){.qm-p table.qm-hist th{white-space:normal}.qm-p table.qm-hist .qm-t{display:block;font-size:12px;color:var(--qm-muted,#6b7280)}.qm-p table.qm-hist .qm-rw,.qm-p table.qm-runtbl .qm-rw{display:none}.qm-p table.qm-hist th,.qm-p table.qm-hist td{padding:6px 5px}}',
     '@media (prefers-color-scheme:dark){.qm-p{--qm-fg:#e5e7eb;--qm-muted:#9ca3af;--qm-card:#1c212b;--qm-line:#323946}.qm-p .qm-pb{background:#4a3a00;color:#ffe08a}}'
   ].join('\n');
   function injectCSS() {
@@ -843,10 +910,10 @@
   // ---------- History: preview of the last runs, "Show all" with filters ----------
   // Filters are remembered on this device only ('quickmath.history', outside the qm.* keys: not exported or synced).
   var HKEY = 'quickmath.history', PREVIEW = 8, PAGE = 50;
-  var HIST = { open: false, page: 1, detail: null, confirm: null, f: { test: '', period: 'all', kind: 'all', result: 'all', sort: 'new' } };
+  var HIST = { open: false, page: 1, detail: null, confirm: null, f: { test: '', cat: '', period: 'all', kind: 'all', result: 'all', sort: 'new' } };
   try { var hs = JSON.parse(localStorage.getItem(HKEY)); if (hs && hs.f) Object.keys(HIST.f).forEach(function (k) { if (hs.f[k] != null) HIST.f[k] = hs.f[k]; }); } catch (e) { /* ignore */ }
   function saveHist() { try { localStorage.setItem(HKEY, JSON.stringify({ f: HIST.f })); } catch (e) { /* ignore */ } }
-  function filtersOn() { var f = HIST.f; return !!(f.test || f.period !== 'all' || f.kind !== 'all' || f.result !== 'all' || f.sort !== 'new'); }
+  function filtersOn() { var f = HIST.f; return !!(f.test || f.cat || f.period !== 'all' || f.kind !== 'all' || f.result !== 'all' || f.sort !== 'new'); }
   function median(a) { if (!a.length) return 0; var b = a.slice().sort(function (x, y) { return x - y; }), m = b.length >> 1; return b.length % 2 ? b[m] : Math.round((b[m - 1] + b[m]) / 2 * 10) / 10; }
   function dayLabel(ts) {
     var k = dayKey(ts), t = dayKey(Date.now());
@@ -872,15 +939,16 @@
       (used ? stat('Time used', mmss(used)) : '') + (s.bestRunStreak ? stat('Longest correct run', s.bestRunStreak) : '') + '</div>';
     if (q.length) {
       var wrong = q.filter(function (x) { return !x.ok; }), slow = q.filter(function (x) { return x.ok; }).sort(function (a, b) { return b.ms - a.ms; }).slice(0, 5);
-      if (wrong.length) h += '<div class="qm-runsub">Mistakes</div><table class="qm-runtbl"><tr><th>Question</th><th>You</th><th>Answer</th><th>Time</th></tr>' + wrong.map(function (x) {
-        return '<tr><td>' + esc(x.prompt) + '</td><td class="qm-down">' + esc(x.given == null ? '' : x.given) + '</td><td>' + esc(x.answer) + '</td><td>' + (x.ms / 1000).toFixed(1) + ' s</td></tr>';
-      }).join('') + '</table>';
+      if (wrong.length) h += '<div class="qm-runsub">Mistakes</div><table class="qm-runtbl"><tr><th>Question</th><th>You</th><th>Answer</th><th class="qm-rw">Time</th><th>Error</th></tr>' + wrong.map(function (x) {
+        return '<tr><td>' + esc(x.prompt) + '</td><td class="qm-down">' + esc(x.given == null ? '' : x.given) + '</td><td>' + esc(x.answer) + '</td><td class="qm-rw">' + (x.ms / 1000).toFixed(1) + ' s</td><td>' + errSelect(s.id, q.indexOf(x), x.err) + '</td></tr>';
+      }).join('') + '</table>' + errMix(s.errs);
       if (slow.length) h += '<div class="qm-runsub">Slowest right answers</div><table class="qm-runtbl"><tr><th>Question</th><th>Answer</th><th>Time</th><th>Type</th></tr>' + slow.map(function (x) {
         return '<tr><td>' + esc(x.prompt) + '</td><td>' + esc(x.answer) + '</td><td>' + (x.ms / 1000).toFixed(1) + ' s</td><td>' + esc(x.tag || x.type || '') + '</td></tr>';
       }).join('') + '</table>';
     } else {
       var t = s.typeStats || {}, parts = Object.keys(t).sort(function (a, b) { return t[b].n - t[a].n; }).map(function (k) { var x = t[k]; return esc(k) + ' ' + x.ok + '/' + x.n + (x.ms ? ', ' + (x.ms / x.n / 1000).toFixed(1) + ' s' : ''); });
       if (parts.length) h += '<div class="qm-runsub">By question type</div><div class="qm-sub">' + parts.join(' · ') + '</div>';
+      h += errMix(s.errs);
       h += '<div class="qm-sub" style="margin-top:6px">The single questions are kept for your last ' + KEEP_QUESTIONS_FOR + ' runs on this device.</div>';
     }
     h += '<div class="qm-runact">' + (HIST.confirm === s.id ?
@@ -888,6 +956,16 @@
       '<button class="qm-link qm-dlink" data-hx="del">Remove this run</button>') + '</div></div>';
     return h;
   }
+  function errSelect(id, idx, cur) {
+    return '<select class="qm-err" data-err="' + esc(id) + '|' + idx + '" aria-label="Error type"><option value="">?</option>' +
+      ERR_KINDS.map(function (k) { return '<option value="' + k[0] + '"' + (cur === k[0] ? ' selected' : '') + '>' + k[1] + '</option>'; }).join('') + '</select>';
+  }
+  function errMix(c) {
+    var ks = ERR_KINDS.filter(function (k) { return c && c[k[0]]; });
+    if (!ks.length) return '';
+    return '<div class="qm-sub qm-errmix">Errors: ' + ks.map(function (k) { return k[1] + ' ' + c[k[0]]; }).join(' · ') + '</div>';
+  }
+  API.renderErrorSelect = errSelect;
   function renderHistory(box, d, opts) {
     var groupOf = opts.groupOf || function (id, s) { return s.unranked ? 'Practice' : 'Tests'; };
     var all = d.sessions.slice().reverse();
@@ -899,6 +977,7 @@
       var now = Date.now(), days = { d7: 7, d30: 30, d90: 90 }[f.period];
       list = all.filter(function (s) {
         if (f.test && s.presetId !== f.test) return false;
+        if (f.cat && groupOf(s.presetId, s) !== f.cat) return false;
         if (days && s.endedAt < now - days * 86400000) return false;
         if (f.kind === 'ranked' && s.unranked) return false;
         if (f.kind === 'practice' && !s.unranked) return false;
@@ -910,6 +989,11 @@
       });
       if (f.sort === 'score') list.sort(function (a, b) { return b.score - a.score || b.endedAt - a.endedAt; });
       if (f.sort === 'acc') list.sort(function (a, b) { return b.accuracy - a.accuracy || b.endedAt - a.endedAt; });
+      if (f.sort === 'cat') {
+        var CAT = ['Levels', 'Firm tests', 'Topics', 'My presets', 'Drills and review'];
+        var ci = function (s) { var i = CAT.indexOf(groupOf(s.presetId, s)); return i < 0 ? 99 : i; };
+        list.sort(function (a, b) { return ci(a) - ci(b) || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0) || b.endedAt - a.endedAt; });
+      }
     }
     var shown = HIST.open ? list.slice(0, HIST.page * PAGE) : list.slice(0, PREVIEW);
     var html = '';
@@ -927,11 +1011,12 @@
         }).join('') + '</optgroup>';
       }).join('');
       function sel(name, opts2) { return '<select data-hf="' + name + '">' + opts2.map(function (o) { return '<option value="' + o[0] + '"' + (f[name] === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>'; }
-      html += '<div class="qm-hfilters"><select data-hf="test">' + tests + '</select>' +
+      html += '<div class="qm-hfilters">' + sel('cat', [['', 'All categories']].concat(order.slice().sort(function (a, b) { return a < b ? -1 : 1; }).map(function (g) { return [g, g]; }))) +
+        '<select data-hf="test">' + tests + '</select>' +
         sel('period', [['all', 'All time'], ['d7', 'Last 7 days'], ['d30', 'Last 30 days'], ['d90', 'Last 90 days']]) +
         sel('kind', [['all', 'Ranked and practice'], ['ranked', 'Ranked only'], ['practice', 'Practice only']]) +
         sel('result', [['all', 'Any result'], ['pb', 'Personal bests'], ['above', 'Above target'], ['below', 'Below target'], ['acc90', '90%+ accuracy']]) +
-        sel('sort', [['new', 'Newest first'], ['score', 'Highest score'], ['acc', 'Highest accuracy']]) +
+        sel('sort', [['new', 'Newest first'], ['cat', 'By category'], ['score', 'Highest score'], ['acc', 'Highest accuracy']]) +
         (filtersOn() ? '<button class="qm-link" data-hx="clear">Clear filters</button>' : '') +
         '<button class="qm-link" data-hx="close">Show fewer</button></div>';
       var ranked = list.filter(function (s) { return !s.unranked && s.bar > 0; });
@@ -946,12 +1031,13 @@
     if (!shown.length) html += '<div class="qm-sub" style="padding:8px 0">No runs match these filters.</div>';
     else {
       html += '<table class="qm-hist"><tr><th>When</th><th>Test</th><th>Score</th><th>vs target</th><th>Acc</th><th class="qm-rw">Right / wrong</th></tr>';
-      var lastDay = null, byDay = !HIST.open || f.sort === 'new';
+      var lastDay = null, byDay = !HIST.open || f.sort === 'new', byCat = HIST.open && f.sort === 'cat', lastCat = null;
       shown.forEach(function (s) {
         var day = dayLabel(s.endedAt);
         if (byDay && day !== lastDay) { html += '<tr class="qm-day"><td colspan="6">' + esc(day) + '</td></tr>'; lastDay = day; }
+        if (byCat) { var cg = groupOf(s.presetId, s); if (cg !== lastCat) { html += '<tr class="qm-day"><td colspan="6">' + esc(cg) + '</td></tr>'; lastCat = cg; } }
         var vs = s.unranked || !(s.bar > 0) ? '' : (s.score - s.bar >= 0 ? '+' : '−') + Math.abs(s.score - s.bar);
-        html += '<tr class="qm-hrow" data-hid="' + esc(s.id) + '"><td>' + (byDay ? fmtTime(s.endedAt) : fmtDate(s.endedAt)) + '</td><td>' + esc(s.label) + (s.unranked ? ' <span class="qm-sub">(practice)</span>' : '') + '</td><td>' + s.score + (bestIds[s.id] ? ' <span class="qm-pb">PB</span>' : '') + '</td>' +
+        html += '<tr class="qm-hrow" data-hid="' + esc(s.id) + '"><td>' + (byDay ? fmtTime(s.endedAt) : esc(new Date(s.endedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })) + ' <span class="qm-t">' + fmtTime(s.endedAt) + '</span>') + '</td><td>' + esc(s.label) + (s.unranked ? ' <span class="qm-sub">(practice)</span>' : '') + '</td><td>' + s.score + (bestIds[s.id] ? ' <span class="qm-pb">PB</span>' : '') + '</td>' +
           '<td class="' + (vs ? (s.score >= s.bar ? 'qm-up' : 'qm-down') : '') + '">' + vs + '</td><td>' + pct(s.accuracy) + '</td><td class="qm-rw">' + s.correct + ' / ' + s.wrong + '</td></tr>';
         if (HIST.detail === s.id) html += '<tr class="qm-hdetail"><td colspan="6">' + runDetail(s, bestIds[s.id]) + '</td></tr>';
       });
@@ -974,7 +1060,7 @@
           if (opts.onChange) return opts.onChange();
           d = load();
         }
-        if (a === 'clear') { HIST.f = { test: '', period: 'all', kind: 'all', result: 'all', sort: 'new' }; HIST.page = 1; saveHist(); }
+        if (a === 'clear') { HIST.f = { test: '', cat: '', period: 'all', kind: 'all', result: 'all', sort: 'new' }; HIST.page = 1; saveHist(); }
         var y = window.scrollY; renderHistory(box, d, opts); window.scrollTo(0, y);
         return;
       }
@@ -982,6 +1068,13 @@
       if (r) { var id = r.getAttribute('data-hid'); HIST.detail = HIST.detail === id ? null : id; HIST.confirm = null; var y2 = window.scrollY; renderHistory(box, d, opts); window.scrollTo(0, y2); }
     };
     box.onchange = function (e) {
+      var ek = e.target.getAttribute('data-err');
+      if (ek) {
+        var parts = ek.split('|');
+        API.setErrorLabel(parts[0], +parts[1], e.target.value);
+        d = load(); var y0 = window.scrollY; renderHistory(box, d, opts); window.scrollTo(0, y0);
+        return;
+      }
       var k = e.target.getAttribute('data-hf'); if (!k) return;
       HIST.f[k] = e.target.value; HIST.page = 1; saveHist();
       var y = window.scrollY; renderHistory(box, d, opts); window.scrollTo(0, y);

@@ -38,10 +38,25 @@
     else T.mistakes.push({ q: slimQ(q), box: 0, due: Date.now(), src: src || null });
     if (T.mistakes.length > 300) T.mistakes = T.mistakes.slice(-300);
   }
-  function reviewResult(q, ok) {
+  // Right but slow answers: the slowest few of a run come back like mistakes until you answer them fast.
+  function addSlow(r) {
+    if (r.s.learn || r.p.id === 'review' || /^review:/.test(r.p.id)) return 0;
+    var ok = r.log.filter(function (x) { return x.ok && !x.review && x._q && x.ms; });
+    if (ok.length < 5) return 0;
+    var t = ok.map(function (x) { return x.ms; }).sort(function (a, b) { return a - b; }), med = t[t.length >> 1];
+    var cut = Math.max(2 * med, 4000), limit = Math.max(Math.round(med * 1.5), 2500), n = 0;
+    ok.filter(function (x) { return x.ms > cut; }).sort(function (a, b) { return b.ms - a.ms; }).slice(0, 3).forEach(function (x) {
+      if (T.mistakes.some(function (m) { return m.q.prompt === x.prompt; })) return;
+      T.mistakes.push({ q: slimQ(x._q), box: 0, due: Date.now(), src: r.p.id, slow: true, limit: limit }); n++;
+    });
+    if (T.mistakes.length > 300) T.mistakes = T.mistakes.slice(-300);
+    return n;
+  }
+  function reviewResult(q, ok, ms) {
     var m = T.mistakes.filter(function (x) { return x.q.prompt === q.prompt; })[0];
     if (!m) return;
-    if (!ok) { m.box = 0; m.due = Date.now() + DAY / 2; return; }
+    if (!ok) { m.box = 0; m.due = Date.now() + DAY / 2; m.slow = false; return; }
+    if (m.slow && ms > m.limit) { m.due = Date.now() + DAY / 2; return; }
     m.box++;
     if (m.box >= BOX_GAP.length) T.mistakes.splice(T.mistakes.indexOf(m), 1);
     else m.due = Date.now() + BOX_GAP[m.box];
@@ -160,12 +175,27 @@
     var pick = '<select id="today-level" aria-label="Level for today"><option value="">Auto (' + esc(todayLevelAuto(levels).name.split(' · ')[0]) + ')</option>' +
       levels.map(function (l) { return '<option value="' + l.id + '"' + (T.todayLevel === l.id ? ' selected' : '') + '>' + esc(l.name) + '</option>'; }).join('') + '</select>';
     var html = '<section class="today"><div class="today-head"><h2>Today</h2><span class="sub">Improve on ' + esc(lv.name) + '</span>' + pick + '</div>';
-    if (due) html += row(false, 'Warm-up', due + ' past mistake' + (due > 1 ? 's' : '') + ' from this level', '<button class="tk-btn" data-start="review:' + lv.id + '">Start</button>');
-    html += row(weak && wp ? ranToday(wp.id) : false, 'Technique', weak && wp ? esc(wp.name) + ' <small>(your weakest here: ' + esc(weak.type) + ', ' + pct(weak.acc) + ', ' + weak.sec.toFixed(1) + ' s)</small>' : '<small>After about 20 answers on this level, your weakest area shows here.</small>',
-      weak && wp ? '<button class="tk-btn" data-start="' + wp.id + '">Start</button>' : '');
+    html += due ? row(false, 'Warm-up', due + ' question' + (due > 1 ? 's' : '') + ' to redo from this level (past mistakes' + (dueMistakes(lv.id).some(function (m) { return m.slow; }) ? ' and slow answers' : '') + ')', '<button class="tk-btn" data-start="review:' + lv.id + '">Start</button>')
+      : row(true, 'Warm-up', 'No past mistakes due from this level', '');
+    if (!wp) { wp = defaultTopic(lv); }
+    html += row(ranToday(wp.id), 'Technique', esc(wp.name) + ' <small>' + (weak ? '(your weakest here: ' + esc(weak.type) + ', ' + pct(weak.acc) + ', ' + weak.sec.toFixed(1) + ' s)' : '(lowest-ranked topic in this level; after about 20 answers here it picks your weakest question type)') + ' · or learn a trick in <button class="link" data-view="tricks">Tricks</button></small>',
+      '<button class="tk-btn" data-start="' + wp.id + '">Start</button>');
     html += row(ranToday(lv.id), 'Level run', esc(lv.name) + ' <small>· target ' + barFor(lv) + ' · ' + streak + ' / 3 runs in a row above target at 90%</small>', '<button class="tk-btn strong" data-start="' + lv.id + '">Start</button>');
+    var lastRun = P && P.getHistory({ presetId: lv.id, limit: 1 })[0], today = new Date().toDateString();
+    var reviewed = lastRun && T.reviewed && T.reviewed[lastRun.id];
+    html += lastRun && new Date(lastRun.endedAt).toDateString() === today
+      ? row(!!reviewed, 'Review', 'Go through your last run: mistakes and slowest answers. Sort each mistake: fact, carry, method or misread', '<button class="tk-btn" data-review-run="' + esc(lastRun.id) + '">Open</button>')
+      : row(false, 'Review', '<small>After today\'s level run, look over its mistakes and slowest answers.</small>', '');
     if (streak >= 3 && next) html += '<p class="tip">You beat the target 3 runs in a row with 90%+ accuracy: ready for <button class="link" data-start="' + next.id + '">' + esc(next.name) + '</button>.</p>';
     return html + '</section>';
+  }
+  // topic to practise when there is not enough data yet: the lowest-ranked topic among the level's question types
+  var OP_TOPIC = { add: 'tp-addsub', sub: 'tp-addsub', mul: 'tp-mul', div: 'tp-div', dec: 'tp-dec', frac: 'tp-frac', pct: 'tp-pct', miss: 'tp-miss' };
+  function defaultTopic(lv) {
+    var ids = [];
+    Object.keys(lv.settings.ops).forEach(function (k) { if (lv.settings.ops[k] > 0 && OP_TOPIC[k] && ids.indexOf(OP_TOPIC[k]) < 0) ids.push(OP_TOPIC[k]); });
+    var o = topicOrder(ids.map(findPreset).filter(Boolean));
+    return o.list.filter(function (p) { return P && P.getRank(p.id); })[0] || findPreset(ids[ids.length > 2 ? 2 : ids.length - 1]) || findPreset('tp-mul');
   }
   function todayLevelAuto(levels) { var keep = T.todayLevel; T.todayLevel = null; var l = todayLevel(levels); T.todayLevel = keep; return l; }
 
@@ -405,8 +435,8 @@
     if (skipped) run.skipped++;
     else if (ok) run.correct++;
     else run.wrong++;
-    run.log.push({ prompt: q.prompt, answer: q.answer, given: skipped ? '' : given, ms: ms, ok: !!ok, skipped: !!skipped, tag: q.tag, review: !!q.review });
-    if (q.review) reviewResult(q, ok);
+    run.log.push({ prompt: q.prompt, answer: q.answer, given: skipped ? '' : given, ms: ms, ok: !!ok, skipped: !!skipped, tag: q.tag, review: !!q.review, _q: q });
+    if (q.review) reviewResult(q, ok, ms);
     else if (!ok && !run.s.learn) addMistake(q, run.p.id);
     if (run.s.feedback && !skipped) flash(ok);
     if (run.s.learn) return explain(q, given, ok);
@@ -471,6 +501,7 @@
     // the question on screen when time ran out does not count
     if (r.s.mode === 'time') r.n = r.correct + r.wrong + r.skipped;
     trickProgress(r);
+    r.slowAdded = addSlow(r);
     saveT();
     if (r.s.learn) { renderLearnResults(r); run = null; return; }
     var result = null;
@@ -513,13 +544,19 @@
       }
     }
     var wrong = r.log.filter(function (x) { return !x.ok && !x.skipped; });
+    var sq = result && result.session && result.session.questions, sid = result && result.session && result.session.id;
     var slow = r.log.filter(function (x) { return x.ok; }).sort(function (a, b) { return b.ms - a.ms; }).slice(0, 5);
     if (wrong.length) {
-      html += '<h3>Mistakes</h3><p class="sub">These come back in later sessions until you get them right three times.</p><table class="tbl"><tr><th>Question</th><th>You</th><th>Answer</th><th>Time</th></tr>' +
-        wrong.map(function (x) { return '<tr><td>' + esc(x.prompt) + '</td><td class="bad">' + esc(x.given) + '</td><td>' + esc(x.answer) + '</td><td>' + (x.ms / 1000).toFixed(1) + ' s</td></tr>'; }).join('') + '</table>';
+      var labels = !!(sq && P.renderErrorSelect);
+      html += '<h3>Mistakes</h3><p class="sub">These come back in later sessions until you get them right three times.' + (labels ? ' The error type is a guess: change it if it is wrong.' : '') + '</p><table class="tbl" id="res-mistakes"><tr><th>Question</th><th>You</th><th>Answer</th><th>Time</th>' + (labels ? '<th>Error</th>' : '') + '</tr>' +
+        wrong.map(function (x) {
+          var i = labels ? sq.findIndex(function (y) { return y.prompt === x.prompt && y.ms === x.ms && !y.ok; }) : -1;
+          return '<tr><td>' + esc(x.prompt) + '</td><td class="bad">' + esc(x.given) + '</td><td>' + esc(x.answer) + '</td><td>' + (x.ms / 1000).toFixed(1) + ' s</td>' +
+            (labels ? '<td>' + (i >= 0 ? P.renderErrorSelect(sid, i, sq[i].err) : '') + '</td>' : '') + '</tr>';
+        }).join('') + '</table><div id="res-errfix">' + errFix(result.session.errs) + '</div>';
     }
     if (slow.length) {
-      html += '<h3>Slowest right answers</h3><table class="tbl"><tr><th>Question</th><th>Answer</th><th>Time</th><th>Type</th></tr>' +
+      html += '<h3>Slowest right answers</h3>' + (r.slowAdded ? '<p class="sub">The ' + (r.slowAdded === 1 ? 'slowest one comes' : r.slowAdded + ' slowest come') + ' back in later runs of this test until you answer ' + (r.slowAdded === 1 ? 'it' : 'them') + ' quickly.</p>' : '') + '<table class="tbl"><tr><th>Question</th><th>Answer</th><th>Time</th><th>Type</th></tr>' +
         slow.map(function (x) { return '<tr><td>' + esc(x.prompt) + '</td><td>' + esc(x.answer) + '</td><td>' + (x.ms / 1000).toFixed(1) + ' s</td><td>' + esc(x.tag) + '</td></tr>'; }).join('') + '</table>';
     }
     html += '<div class="actions"><button class="primary" id="again">Again (Enter)</button><button data-view="home">Home</button><button data-view="progress">Progress</button><button data-view="tricks">Tricks</button></div></div>';
@@ -530,6 +567,28 @@
     if (P && result) P.renderResult($('#progress-result'), result);
     else if (!answered) $('#progress-result').innerHTML = '<p class="sub">No answers given, so this run was not saved.</p>';
     $('#again').focus({ preventScroll: true });
+  }
+
+  // ---------- error labels ----------
+  var ERR_FIX_LINK = { fact: ['tricks', 'Fact base'], carry: ['tricks', 'Addition tricks'], method: ['tricks', 'Which way?'], misread: null };
+  function errFix(c) {
+    if (!P || !P.ERR_KINDS || !c) return '';
+    var ks = P.ERR_KINDS.filter(function (k) { return c[k[0]]; }).sort(function (a, b) { return c[b[0]] - c[a[0]]; });
+    if (!ks.length) return '';
+    return '<dl class="errfix">' + ks.map(function (k) {
+      return '<dt>' + k[1] + ' <span class="sub">' + c[k[0]] + '</span></dt><dd>' + esc(P.ERR_FIX[k[0]]) + '</dd>';
+    }).join('') + '</dl>';
+  }
+  function errorSummary() {
+    if (!P || !P.errorSummary) return '';
+    var e = P.errorSummary(30);
+    if (!e.total) return '<h3>Error types</h3><p class="sub">No labelled mistakes in the last 30 days. After a run, each mistake gets a type (fact, carry, method or misread) that you can change.</p>';
+    var ks = P.ERR_KINDS.filter(function (k) { return e.counts[k[0]]; }).sort(function (a, b) { return e.counts[b[0]] - e.counts[a[0]]; });
+    return '<h3>Error types</h3><p class="sub">Last 30 days, ' + e.total + ' mistake' + (e.total === 1 ? '' : 's') + ' in ' + e.runs + ' run' + (e.runs === 1 ? '' : 's') + '. Fix the biggest group first.</p>' +
+      '<table class="tbl errsum">' + ks.map(function (k) {
+        var n = e.counts[k[0]], pc = Math.round(n / e.total * 100);
+        return '<tr><td>' + k[1] + '</td><td class="num">' + n + '</td><td class="num">' + pc + '%</td><td>' + esc(P.ERR_FIX[k[0]]) + '</td></tr>';
+      }).join('') + '</table>';
   }
 
   // ---------- progress view ----------
@@ -545,9 +604,10 @@
     var el = $('#view-progress');
     var due = T.mistakes.length;
     el.innerHTML = '<h2>Progress</h2><div id="dash"></div>' +
-      '<h3>Mistake replay</h3><p class="sub">' + due + ' question' + (due === 1 ? '' : 's') + ' waiting, ' + dueMistakes().length + ' due now.' +
+      '<h3>Mistake replay</h3><p class="sub">' + due + ' question' + (due === 1 ? '' : 's') + ' waiting' + (T.mistakes.filter(function (m) { return m.slow; }).length ? ' (' + T.mistakes.filter(function (m) { return m.slow; }).length + ' were right but slow)' : '') + ', ' + dueMistakes().length + ' due now.' +
       (dueMistakes().length ? ' <button class="link" data-start="review">Review all</button>' : '') + '</p>' +
-      (dueMistakes().length ? '<p class="sub">By level: ' + mistakeGroups().map(function (g) { return '<button class="link" data-start="review:' + esc(g.src) + '">' + esc(g.name) + ' ' + g.n + '</button>'; }).join(' · ') + '</p>' : '');
+      (dueMistakes().length ? '<p class="sub">By level: ' + mistakeGroups().map(function (g) { return '<button class="link" data-start="review:' + esc(g.src) + '">' + esc(g.name) + ' ' + g.n + '</button>'; }).join(' · ') + '</p>' : '') +
+      errorSummary();
     if (P) P.renderDashboard($('#dash'), { onImport: function () { T = loadT(); renderProgress(); }, groupOf: historyGroup,
       onChange: function () { var y = window.scrollY; renderProgress(); window.scrollTo(0, y); } });
     else $('#dash').innerHTML = '<p class="sub">progress/progress.js is missing, so ranks and history are off.</p>';
@@ -694,9 +754,19 @@
   }
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-drill],[data-learn],[data-compare],[data-fact],[data-tk],[data-del],[data-start],[data-view],[data-opt],[data-diff],#go,#back,#again,#skip,#quit,#save-preset,#learn-next');
+    var t = e.target.closest('[data-review-run],[data-drill],[data-learn],[data-compare],[data-fact],[data-tk],[data-del],[data-start],[data-view],[data-opt],[data-diff],#go,#back,#again,#skip,#quit,#save-preset,#learn-next');
     if (!t) return;
     if (t.id === 'learn-next') return learnNext();
+    if (t.dataset.reviewRun) {
+      T.reviewed = T.reviewed || {}; T.reviewed[t.dataset.reviewRun] = Date.now();
+      var keys = Object.keys(T.reviewed); if (keys.length > 60) delete T.reviewed[keys[0]];
+      saveT();
+      if (P && P.focusRun) P.focusRun(t.dataset.reviewRun);
+      show('progress');
+      var row = document.querySelector('tr[data-hid="' + t.dataset.reviewRun + '"]');
+      if (row) row.scrollIntoView({ block: 'start' });
+      return;
+    }
     if (t.dataset.drill) return startDrill(t.dataset.drill);
     if (t.dataset.learn) return startLearn(t.dataset.learn);
     if (t.dataset.compare) return startCompare(t.dataset.compare);
@@ -821,6 +891,15 @@
   document.addEventListener('change', function (e) {
     if (touch && e.target.id === 'ans') submitTyped();
   });
+  // error label on the results screen
+  document.addEventListener('change', function (e) {
+    var k = e.target.getAttribute && e.target.getAttribute('data-err');
+    if (!k || !P || !e.target.closest('#view-results')) return;
+    var parts = k.split('|');
+    P.setErrorLabel(parts[0], +parts[1], e.target.value);
+    var d = JSON.parse(localStorage.getItem('qm.progress.v1') || '{}'), ses = (d.sessions || []).filter(function (x) { return x.id === parts[0]; })[0];
+    var box = $('#res-errfix'); if (box && ses) box.innerHTML = errFix(ses.errs);
+  });
 
   document.addEventListener('input', function (e) {
     if (e.target.id !== 'ans' || !run || !run.s.autoAdvance) return;
@@ -845,7 +924,7 @@
       return; // typed answers go through the form submit below
 
     }
-    if (e.key === 'Enter' && (current === 'ready' || current === 'results') && document.activeElement.tagName !== 'INPUT') {
+    if (e.key === 'Enter' && (current === 'ready' || current === 'results') && !/^(INPUT|SELECT)$/.test(document.activeElement.tagName)) {
       if (current === 'results' && Date.now() - resultsAt < 800) { e.preventDefault(); return; }
       e.preventDefault();
       var btn = $(current === 'ready' ? '#go' : '#again');

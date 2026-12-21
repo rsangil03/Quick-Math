@@ -306,3 +306,10 @@ body.kp-on .q-card { margin-top: 4vh; }
 html[data-theme] .qm-p button.qm-danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 html[data-theme] .qm-p button.qm-link { border: 0; background: none; padding: 2px 0; }
 html[data-theme] .qm-p button.qm-link.qm-dlink { color: var(--bad); }
+
+/* error labels */
+.results select.qm-err{font:inherit;font-size:13px;padding:2px 4px;background:transparent;color:inherit;border:1px solid var(--line);border-radius:3px}
+dl.errfix{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:10px 0 0;font-size:14px}
+dl.errfix dt{font-weight:600}
+dl.errfix dd{margin:0;color:var(--muted)}
+table.errsum td.num{font-family:var(--mono);text-align:right;width:3.5em}
