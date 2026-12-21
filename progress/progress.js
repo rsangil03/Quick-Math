@@ -24,9 +24,9 @@
 
   var KEY = 'qm.progress.v1';
   var VERSION = 1;
-  var BUILD = '2026-12-18.3';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
+  var BUILD = '2026-12-21.3';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
   var MAX_SESSIONS = 3000;          // history cap
-  var KEEP_QUESTIONS_FOR = 60;      // keep per-question detail only for the latest N runs (storage size)
+  var KEEP_QUESTIONS_FOR = 100;      // keep per-question detail only for the latest N runs (storage size)
 
   // Bars = "competitive" score for each test, from the research doc. All editable in settings.
   // GUESS: candidate-reported, no firm publishes cut-offs.
@@ -81,6 +81,8 @@
     if (!Array.isArray(d.sessions)) d.sessions = [];
     d.settings = Object.assign(clone(DEFAULT_SETTINGS), d.settings || {});
     if (!d.settings.bars || typeof d.settings.bars !== 'object') d.settings.bars = {};
+    // removed runs: id -> time removed. Kept so a sync with another device does not bring them back.
+    if (!d.deleted || typeof d.deleted !== 'object') d.deleted = {};
     d.version = VERSION;
     return d;
   }
@@ -453,6 +455,18 @@
       };
     },
 
+    // Remove one run for good (ranks, bests and streaks are recomputed from the runs that remain).
+    deleteSession: function (id) {
+      var d = load(), n = d.sessions.length;
+      d.sessions = d.sessions.filter(function (s) { return s.id !== id; });
+      if (d.sessions.length === n) return false;
+      d.deleted[id] = Date.now();
+      var keys = Object.keys(d.deleted);
+      if (keys.length > 2000) keys.sort(function (a, b) { return d.deleted[a] - d.deleted[b]; }).slice(0, keys.length - 2000).forEach(function (k) { delete d.deleted[k]; });
+      save(d);
+      if (API.syncFileSupported()) API.syncNow(false).catch(function (e) { console.warn('QMProgress sync:', e); });
+      return true;
+    },
     getHistory: function (opts) {
       opts = opts || {};
       var list = load().sessions.slice();
@@ -490,9 +504,6 @@
     getBar: function (presetId) { return presetInfo(load(), presetId).bar; },
     setDailyGoal: function (n) { var d = load(); d.settings.dailyGoal = Math.max(1, +n || 1); save(d); },
 
-    deleteSession: function (id) {
-      var d = load(); d.sessions = d.sessions.filter(function (s) { return s.id !== id; }); save(d);
-    },
     resetAll: function () { try { global.localStorage.removeItem(KEY); } catch (e) {} memoryFallback = null; },
     // Clears this module's data AND every other 'qm.*' key (the whole app's saved state).
     resetEverything: function () {
@@ -564,11 +575,13 @@
       if (mode === 'replace') { d = incoming; }
       else {
         d = load();
+        Object.keys(incoming.deleted || {}).forEach(function (k) { if (!d.deleted[k]) d.deleted[k] = incoming.deleted[k]; });
+        d.sessions = d.sessions.filter(function (s) { return !d.deleted[s.id]; });
         var ids = {}, sig = {};
         d.sessions.forEach(function (s) { ids[s.id] = 1; sig[s.presetId + '|' + s.endedAt] = 1; });
         var added = 0;
         incoming.sessions.forEach(function (s) {
-          if (ids[s.id] || sig[s.presetId + '|' + s.endedAt]) return;
+          if (ids[s.id] || sig[s.presetId + '|' + s.endedAt] || d.deleted[s.id]) return;
           d.sessions.push(s); added++;
         });
         if (mode === 'sync' && incomingNewer) d.settings = incoming.settings;
@@ -758,6 +771,34 @@
     '.qm-p .qm-msg{margin-top:8px;font-size:13px}',
     '.qm-p input[type=number]{width:70px;font:inherit;padding:3px 6px;border:1px solid var(--qm-line,#d1d5db);border-radius:6px}',
     '.qm-p .qm-flash{font-size:15px;font-weight:600;margin:4px 0}',
+    '.qm-p .qm-hfilters{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:4px 0 8px}',
+    '.qm-p .qm-hfilters select{font:inherit;font-size:13px;padding:4px 6px;border:1px solid var(--qm-line,#d1d5db);border-radius:6px;background:transparent;color:inherit;max-width:100%}',
+    '.qm-p button.qm-link{border:0;background:none;padding:2px 0;color:var(--qm-accent,#2563eb);text-decoration:underline;text-underline-offset:3px;font-size:13px}',
+    '.qm-p .qm-hsum{margin:4px 0 6px}',
+    '.qm-p .qm-hspark{color:var(--qm-muted,#6b7280);margin:2px 0 6px}',
+    '.qm-p tr.qm-day td{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--qm-muted,#6b7280);padding-top:14px;border-bottom:0}',
+    '.qm-p tr.qm-hrow{cursor:pointer}',
+    '.qm-p tr.qm-hrow:hover td{background:var(--qm-hover,rgba(127,127,127,.06))}',
+    '.qm-p tr.qm-hdetail td{font-size:12px;color:var(--qm-muted,#6b7280);padding-top:0}',
+    '.qm-p td.qm-up{color:var(--qm-ok,#2f7d4f)}', '.qm-p td.qm-down{color:var(--qm-bad,#b8402f)}',
+    '.qm-p .qm-hmore{padding:10px 0 0}',
+    '.qm-p tr.qm-hdetail>td{padding:4px 8px 18px;white-space:normal;color:inherit;font-size:13px}',
+    '.qm-p .qm-run{border-left:2px solid var(--qm-line,#e5e7eb);padding:6px 0 4px 16px;max-width:calc(100vw - 48px);overflow-x:auto}',
+    '@media (max-width:640px){.qm-p .qm-run{padding-left:10px}.qm-p table.qm-runtbl td,.qm-p table.qm-runtbl th{font-size:12px;padding-right:6px}.qm-p table.qm-runtbl td:last-child{word-break:break-word}}',
+    '.qm-p .qm-runhead{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}',
+    '.qm-p .qm-runscore{font:600 30px var(--qm-mono,monospace)}',
+    '.qm-p .qm-runhead span{color:var(--qm-muted,#6b7280);font-size:13px}',
+    '.qm-p .qm-runstats{display:flex;flex-wrap:wrap;gap:6px 28px;margin:8px 0 4px}',
+    '.qm-p .qm-runstats div{display:flex;flex-direction:column}',
+    '.qm-p .qm-runstats span{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--qm-muted,#6b7280)}',
+    '.qm-p .qm-runstats b{font:600 17px var(--qm-mono,monospace)}',
+    '.qm-p .qm-runsub{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--qm-muted,#6b7280);margin:12px 0 2px}',
+    '.qm-p table.qm-runtbl{max-width:640px}', '.qm-p table.qm-runtbl td,.qm-p table.qm-runtbl th{padding:4px 8px 4px 0;white-space:normal}',
+    '.qm-p .qm-runact{margin-top:12px;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}',
+    '.qm-p button.qm-dlink{color:var(--qm-bad,#b8402f)}', '.qm-p .qm-runact span{flex:1 1 100%}',
+    '.qm-p button.qm-danger{color:#fff;background:var(--qm-bad,#b8402f);border-color:var(--qm-bad,#b8402f)}',
+    '.qm-p table.qm-hist th,.qm-p table.qm-hist td:first-child{white-space:nowrap}',
+    '@media (max-width:640px){.qm-p table.qm-hist .qm-rw{display:none}.qm-p table.qm-hist th,.qm-p table.qm-hist td{padding:6px 5px}}',
     '@media (prefers-color-scheme:dark){.qm-p{--qm-fg:#e5e7eb;--qm-muted:#9ca3af;--qm-card:#1c212b;--qm-line:#323946}.qm-p .qm-pb{background:#4a3a00;color:#ffe08a}}'
   ].join('\n');
   function injectCSS() {
@@ -797,6 +838,154 @@
       cells += '<i title="' + k + ': ' + n + ' run' + (n === 1 ? '' : 's') + '"' + (n ? ' style="background:rgba(63,182,168,' + op + ')"' : '') + '></i>';
     }
     return '<div class="qm-cal">' + cells + '</div>';
+  }
+
+  // ---------- History: preview of the last runs, "Show all" with filters ----------
+  // Filters are remembered on this device only ('quickmath.history', outside the qm.* keys: not exported or synced).
+  var HKEY = 'quickmath.history', PREVIEW = 8, PAGE = 50;
+  var HIST = { open: false, page: 1, detail: null, confirm: null, f: { test: '', period: 'all', kind: 'all', result: 'all', sort: 'new' } };
+  try { var hs = JSON.parse(localStorage.getItem(HKEY)); if (hs && hs.f) Object.keys(HIST.f).forEach(function (k) { if (hs.f[k] != null) HIST.f[k] = hs.f[k]; }); } catch (e) { /* ignore */ }
+  function saveHist() { try { localStorage.setItem(HKEY, JSON.stringify({ f: HIST.f })); } catch (e) { /* ignore */ } }
+  function filtersOn() { var f = HIST.f; return !!(f.test || f.period !== 'all' || f.kind !== 'all' || f.result !== 'all' || f.sort !== 'new'); }
+  function median(a) { if (!a.length) return 0; var b = a.slice().sort(function (x, y) { return x - y; }), m = b.length >> 1; return b.length % 2 ? b[m] : Math.round((b[m - 1] + b[m]) / 2 * 10) / 10; }
+  function dayLabel(ts) {
+    var k = dayKey(ts), t = dayKey(Date.now());
+    if (k === t) return 'Today';
+    if (k === addDays(t, -1)) return 'Yesterday';
+    return new Date(ts).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: new Date(ts).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+  }
+  function fmtTime(ts) { return new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }); }
+  // the same summary the results screen shows when a run ends
+  function runDetail(s, isPB) {
+    var q = s.questions || [], meta = s.meta || {};
+    var okT = q.filter(function (x) { return x.ok && x.ms; }).map(function (x) { return +x.ms; });
+    var avg = okT.length ? okT.reduce(function (a, b) { return a + b; }, 0) / okT.length / 1000 : s.secPerAnswer;
+    var used = s.startedAt && s.endedAt ? Math.min(s.endedAt - s.startedAt, (s.durationSec || 1e9) * 1000) : 0;
+    function mmss(ms) { var x = Math.round(ms / 1000); return Math.floor(x / 60) + ':' + ('0' + x % 60).slice(-2); }
+    function stat(l, v) { return '<div><span>' + l + '</span><b>' + v + '</b></div>'; }
+    var h = '<div class="qm-run">' +
+      '<div class="qm-runhead"><b class="qm-runscore">' + s.score + '</b><span>' + (s.scoring === 'net' ? 'net score' : 'score') + (isPB ? ' · personal best' : '') +
+      (s.bar > 0 && !s.unranked ? ' · target ' + s.bar : '') + ' · ' + esc(new Date(s.endedAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</span></div>' +
+      '<div class="qm-runstats">' + stat('Correct', s.correct) + stat('Wrong', s.wrong) +
+      (meta.skipped || meta.unanswered ? stat('Skipped / unanswered', (meta.skipped || 0) + ' / ' + (meta.unanswered || 0)) : '') +
+      stat('Accuracy', pct(s.accuracy)) + (avg ? stat('Avg time (right)', (+avg).toFixed(1) + ' s') : '') +
+      (used ? stat('Time used', mmss(used)) : '') + (s.bestRunStreak ? stat('Longest correct run', s.bestRunStreak) : '') + '</div>';
+    if (q.length) {
+      var wrong = q.filter(function (x) { return !x.ok; }), slow = q.filter(function (x) { return x.ok; }).sort(function (a, b) { return b.ms - a.ms; }).slice(0, 5);
+      if (wrong.length) h += '<div class="qm-runsub">Mistakes</div><table class="qm-runtbl"><tr><th>Question</th><th>You</th><th>Answer</th><th>Time</th></tr>' + wrong.map(function (x) {
+        return '<tr><td>' + esc(x.prompt) + '</td><td class="qm-down">' + esc(x.given == null ? '' : x.given) + '</td><td>' + esc(x.answer) + '</td><td>' + (x.ms / 1000).toFixed(1) + ' s</td></tr>';
+      }).join('') + '</table>';
+      if (slow.length) h += '<div class="qm-runsub">Slowest right answers</div><table class="qm-runtbl"><tr><th>Question</th><th>Answer</th><th>Time</th><th>Type</th></tr>' + slow.map(function (x) {
+        return '<tr><td>' + esc(x.prompt) + '</td><td>' + esc(x.answer) + '</td><td>' + (x.ms / 1000).toFixed(1) + ' s</td><td>' + esc(x.tag || x.type || '') + '</td></tr>';
+      }).join('') + '</table>';
+    } else {
+      var t = s.typeStats || {}, parts = Object.keys(t).sort(function (a, b) { return t[b].n - t[a].n; }).map(function (k) { var x = t[k]; return esc(k) + ' ' + x.ok + '/' + x.n + (x.ms ? ', ' + (x.ms / x.n / 1000).toFixed(1) + ' s' : ''); });
+      if (parts.length) h += '<div class="qm-runsub">By question type</div><div class="qm-sub">' + parts.join(' · ') + '</div>';
+      h += '<div class="qm-sub" style="margin-top:6px">The single questions are kept for your last ' + KEEP_QUESTIONS_FOR + ' runs on this device.</div>';
+    }
+    h += '<div class="qm-runact">' + (HIST.confirm === s.id ?
+      '<span>Remove this run for good? Ranks and bests are recalculated.</span> <button class="qm-danger" data-hx="del-yes">Yes, remove</button> <button data-hx="del-no">Cancel</button>' :
+      '<button class="qm-link qm-dlink" data-hx="del">Remove this run</button>') + '</div></div>';
+    return h;
+  }
+  function renderHistory(box, d, opts) {
+    var groupOf = opts.groupOf || function (id, s) { return s.unranked ? 'Practice' : 'Tests'; };
+    var all = d.sessions.slice().reverse();
+    var bestIds = {}, top = {};
+    d.sessions.forEach(function (s) { if (!s.unranked && (!top[s.presetId] || s.score > top[s.presetId].score)) top[s.presetId] = s; });
+    Object.keys(top).forEach(function (k) { bestIds[top[k].id] = 1; });
+    var f = HIST.f, list = all;
+    if (HIST.open) {
+      var now = Date.now(), days = { d7: 7, d30: 30, d90: 90 }[f.period];
+      list = all.filter(function (s) {
+        if (f.test && s.presetId !== f.test) return false;
+        if (days && s.endedAt < now - days * 86400000) return false;
+        if (f.kind === 'ranked' && s.unranked) return false;
+        if (f.kind === 'practice' && !s.unranked) return false;
+        if (f.result === 'pb' && !bestIds[s.id]) return false;
+        if (f.result === 'above' && (s.unranked || !(s.bar > 0) || s.score < s.bar)) return false;
+        if (f.result === 'below' && (s.unranked || !(s.bar > 0) || s.score >= s.bar)) return false;
+        if (f.result === 'acc90' && s.accuracy < 0.9) return false;
+        return true;
+      });
+      if (f.sort === 'score') list.sort(function (a, b) { return b.score - a.score || b.endedAt - a.endedAt; });
+      if (f.sort === 'acc') list.sort(function (a, b) { return b.accuracy - a.accuracy || b.endedAt - a.endedAt; });
+    }
+    var shown = HIST.open ? list.slice(0, HIST.page * PAGE) : list.slice(0, PREVIEW);
+    var html = '';
+    if (HIST.open) {
+      // test dropdown: only tests that were run, grouped
+      var seen = {}, groups = {}, order = [];
+      all.forEach(function (s) {
+        if (seen[s.presetId]) return; seen[s.presetId] = 1;
+        var g = groupOf(s.presetId, s); if (!groups[g]) { groups[g] = []; order.push(g); }
+        groups[g].push(s);
+      });
+      var tests = '<option value="">All tests</option>' + order.map(function (g) {
+        return '<optgroup label="' + esc(g) + '">' + groups[g].sort(function (a, b) { return a.label < b.label ? -1 : 1; }).map(function (s) {
+          return '<option value="' + esc(s.presetId) + '"' + (f.test === s.presetId ? ' selected' : '') + '>' + esc(s.label) + '</option>';
+        }).join('') + '</optgroup>';
+      }).join('');
+      function sel(name, opts2) { return '<select data-hf="' + name + '">' + opts2.map(function (o) { return '<option value="' + o[0] + '"' + (f[name] === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>'; }
+      html += '<div class="qm-hfilters"><select data-hf="test">' + tests + '</select>' +
+        sel('period', [['all', 'All time'], ['d7', 'Last 7 days'], ['d30', 'Last 30 days'], ['d90', 'Last 90 days']]) +
+        sel('kind', [['all', 'Ranked and practice'], ['ranked', 'Ranked only'], ['practice', 'Practice only']]) +
+        sel('result', [['all', 'Any result'], ['pb', 'Personal bests'], ['above', 'Above target'], ['below', 'Below target'], ['acc90', '90%+ accuracy']]) +
+        sel('sort', [['new', 'Newest first'], ['score', 'Highest score'], ['acc', 'Highest accuracy']]) +
+        (filtersOn() ? '<button class="qm-link" data-hx="clear">Clear filters</button>' : '') +
+        '<button class="qm-link" data-hx="close">Show fewer</button></div>';
+      var ranked = list.filter(function (s) { return !s.unranked && s.bar > 0; });
+      html += '<div class="qm-sub qm-hsum">' + list.length + ' run' + (list.length === 1 ? '' : 's') +
+        (list.length ? ' · median score ' + median(list.map(function (s) { return s.score; })) + ' · accuracy ' + pct(list.reduce(function (a, s) { return a + s.accuracy; }, 0) / list.length) : '') +
+        (ranked.length ? ' · ' + ranked.filter(function (s) { return s.score >= s.bar; }).length + ' above target' : '') + '</div>';
+      if (f.test && list.length > 1) {
+        var chron = list.slice().sort(function (a, b) { return a.endedAt - b.endedAt; }), bar = chron[chron.length - 1].bar || 0;
+        html += '<div class="qm-hspark">' + sparkline(chron, bar) + '</div>';
+      }
+    }
+    if (!shown.length) html += '<div class="qm-sub" style="padding:8px 0">No runs match these filters.</div>';
+    else {
+      html += '<table class="qm-hist"><tr><th>When</th><th>Test</th><th>Score</th><th>vs target</th><th>Acc</th><th class="qm-rw">Right / wrong</th></tr>';
+      var lastDay = null, byDay = !HIST.open || f.sort === 'new';
+      shown.forEach(function (s) {
+        var day = dayLabel(s.endedAt);
+        if (byDay && day !== lastDay) { html += '<tr class="qm-day"><td colspan="6">' + esc(day) + '</td></tr>'; lastDay = day; }
+        var vs = s.unranked || !(s.bar > 0) ? '' : (s.score - s.bar >= 0 ? '+' : '−') + Math.abs(s.score - s.bar);
+        html += '<tr class="qm-hrow" data-hid="' + esc(s.id) + '"><td>' + (byDay ? fmtTime(s.endedAt) : fmtDate(s.endedAt)) + '</td><td>' + esc(s.label) + (s.unranked ? ' <span class="qm-sub">(practice)</span>' : '') + '</td><td>' + s.score + (bestIds[s.id] ? ' <span class="qm-pb">PB</span>' : '') + '</td>' +
+          '<td class="' + (vs ? (s.score >= s.bar ? 'qm-up' : 'qm-down') : '') + '">' + vs + '</td><td>' + pct(s.accuracy) + '</td><td class="qm-rw">' + s.correct + ' / ' + s.wrong + '</td></tr>';
+        if (HIST.detail === s.id) html += '<tr class="qm-hdetail"><td colspan="6">' + runDetail(s, bestIds[s.id]) + '</td></tr>';
+      });
+      html += '</table>';
+    }
+    if (!HIST.open && all.length > PREVIEW) html += '<div class="qm-hmore"><button class="qm-link" data-hx="open">Show all ' + all.length + ' runs</button></div>';
+    if (HIST.open && list.length > shown.length) html += '<div class="qm-hmore"><button class="qm-link" data-hx="more">Show ' + Math.min(PAGE, list.length - shown.length) + ' more</button></div>';
+    box.innerHTML = html;
+    box.onclick = function (e) {
+      var b = e.target.closest('[data-hx]');
+      if (b) {
+        var a = b.getAttribute('data-hx');
+        if (a === 'open') { HIST.open = true; HIST.page = 1; }
+        if (a === 'close') { HIST.open = false; HIST.detail = null; }
+        if (a === 'more') HIST.page++;
+        if (a === 'del') HIST.confirm = HIST.detail;
+        if (a === 'del-no') HIST.confirm = null;
+        if (a === 'del-yes' && HIST.confirm) {
+          API.deleteSession(HIST.confirm); HIST.confirm = null; HIST.detail = null;
+          if (opts.onChange) return opts.onChange();
+          d = load();
+        }
+        if (a === 'clear') { HIST.f = { test: '', period: 'all', kind: 'all', result: 'all', sort: 'new' }; HIST.page = 1; saveHist(); }
+        var y = window.scrollY; renderHistory(box, d, opts); window.scrollTo(0, y);
+        return;
+      }
+      var r = e.target.closest('tr[data-hid]');
+      if (r) { var id = r.getAttribute('data-hid'); HIST.detail = HIST.detail === id ? null : id; HIST.confirm = null; var y2 = window.scrollY; renderHistory(box, d, opts); window.scrollTo(0, y2); }
+    };
+    box.onchange = function (e) {
+      var k = e.target.getAttribute('data-hf'); if (!k) return;
+      HIST.f[k] = e.target.value; HIST.page = 1; saveHist();
+      var y = window.scrollY; renderHistory(box, d, opts); window.scrollTo(0, y);
+    };
   }
 
   API.renderResult = function (el, res) {
@@ -862,19 +1051,7 @@
       html += '</table>';
     }
 
-    var hist = d.sessions.slice().reverse().slice(0, opts.historyLimit || 25);
-    if (hist.length) {
-      var bestIds = {};
-      ov.presets.forEach(function (p) {
-        var top = sessionsFor(d, p.presetId).reduce(function (a, s) { return !a || s.score > a.score ? s : a; }, null);
-        if (top) bestIds[top.id] = 1;
-      });
-      html += '<h3>History</h3><table><tr><th>When</th><th>Test</th><th>Score</th><th>Acc</th><th>Right / wrong</th></tr>';
-      hist.forEach(function (s) {
-        html += '<tr><td>' + fmtDate(s.endedAt) + '</td><td>' + esc(s.label) + (s.unranked ? ' <span class="qm-sub">(practice)</span>' : '') + '</td><td>' + s.score + (bestIds[s.id] ? ' <span class="qm-pb">PB</span>' : '') + '</td><td>' + pct(s.accuracy) + '</td><td>' + s.correct + ' / ' + s.wrong + '</td></tr>';
-      });
-      html += '</table>';
-    }
+    if (d.sessions.length) html += '<h3>History</h3><div data-qm="history"></div>';
 
     html += '<h3>Settings and backup</h3><div class="qm-row" style="align-items:center">' +
       '<label>Daily goal <input type="number" min="1" max="20" data-qm="goal" value="' + st.dailyGoal + '"> runs</label>' +
@@ -894,6 +1071,8 @@
       '<div class="qm-sub" style="margin-top:14px;opacity:.7">Progress module ' + BUILD + '</div>' +
       '</div>';
     el.innerHTML = html;
+    var hbox = el.querySelector('[data-qm=history]');
+    if (hbox) renderHistory(hbox, d, opts);
     var syncMsg = el.querySelector('[data-qm=syncmsg]');
     if (!global.__qmErrHook) {
       global.__qmErrHook = true;

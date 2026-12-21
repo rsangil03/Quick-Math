@@ -8,7 +8,7 @@
     addMin: 2, addMax: 100, mulAMin: 2, mulAMax: 12, mulBMin: 2, mulBMax: 100,
     mode: 'time', seconds: 120, count: 80,
     answer: 'typed', choices: 4, seqLevel: 2, seqKind: 1,
-    penalty: false, allowSkip: false, autoAdvance: false, feedback: true, review: false
+    penalty: false, allowSkip: false, autoAdvance: false, feedback: true, review: false, carryMin: null, carryMax: null
   };
   function S(over) { var o = {}, k; for (k in BASE) o[k] = BASE[k]; for (k in over) o[k] = over[k]; return o; }
   QM.BASE_SETTINGS = BASE;
@@ -19,20 +19,20 @@
   QM.PRESETS = [
     // ---- practice levels ----
     { id: 'lvl1', group: 'levels', name: 'Level 1 · Foundations', bar: 45,
-      desc: 'Add and subtract 2–50, times tables to 12 × 12. Two minutes, typed.',
-      settings: S({ ops: { add: 1, sub: 1, mul: 1, div: 1 }, addMax: 50, mulBMax: 12, review: true }) },
+      desc: 'Add and subtract 2–50 with at most one carry, times tables to 12 × 12. Two minutes, typed.',
+      settings: S({ ops: { add: 1, sub: 1, mul: 1, div: 1 }, addMax: 50, mulBMax: 12, carryMax: 1, review: true }) },
     { id: 'zetamac', group: 'levels', name: 'Level 2 · Zetamac classic', bar: 60,
       desc: 'The usual free benchmark: add/subtract 2–100, 2–12 × 2–100, division in reverse. Two minutes.',
       settings: S({ ops: { add: 1, sub: 1, mul: 1, div: 1 } }) },
     { id: 'lvl3', group: 'levels', name: 'Level 3 · Advanced', bar: 35,
-      desc: 'Three-digit add/subtract, 2-digit × 2-digit, decimals. Two minutes.',
-      settings: S({ ops: { add: 1, sub: 1, mul: 1, div: 1, dec: 1 }, addMin: 10, addMax: 999, mulAMin: 11, mulAMax: 30, mulBMin: 11, mulBMax: 99, review: true }) },
+      desc: 'Three-digit add/subtract, 2-digit × 2-digit, decimals. Every sum and product has 1 or 2 carries. Two minutes.',
+      settings: S({ ops: { add: 1, sub: 1, mul: 1, div: 1, dec: 1 }, addMin: 10, addMax: 999, mulAMin: 11, mulAMax: 30, mulBMin: 11, mulBMax: 99, carryMin: 1, carryMax: 2, review: true }) },
     { id: 'lvl4', group: 'levels', name: 'Level 4 · Expert mix', bar: 30,
-      desc: 'Everything: decimals, fractions, percentages and missing operands. Three minutes. Fractions can be typed as 5/12.',
-      settings: S({ seconds: 180, ops: { add: 1, sub: 1, mul: 1, div: 1, dec: 1, frac: 1, pct: 1, miss: 1 }, addMin: 10, addMax: 999, mulAMin: 6, mulAMax: 30, mulBMin: 11, mulBMax: 99, review: true }) },
+      desc: 'Everything: decimals, fractions, percentages and missing operands. Three minutes. Sums and products have at least 2 carries. Fractions can be typed as 5/12.',
+      settings: S({ seconds: 180, ops: { add: 1, sub: 1, mul: 1, div: 1, dec: 1, frac: 1, pct: 1, miss: 1 }, addMin: 10, addMax: 999, mulAMin: 6, mulAMax: 30, mulBMin: 11, mulBMax: 99, carryMin: 2, review: true }) },
     { id: 'lvl5', group: 'levels', name: 'Level 5 · Elite', bar: 26,
-      desc: 'Harder than the firm tests: 4-digit add/subtract, 2-digit × 2-digit, everything mixed, +1 / −1 penalty. Three minutes. Target is a guess.',
-      settings: S({ seconds: 180, penalty: true, ops: { add: 2, sub: 2, mul: 2, div: 2, dec: 2, frac: 1, pct: 1, miss: 1 }, addMin: 100, addMax: 9999, mulAMin: 11, mulAMax: 99, mulBMin: 11, mulBMax: 99, review: true }) },
+      desc: 'Harder than the firm tests: 4-digit add/subtract with 3+ carries, 2-digit × 2-digit, everything mixed, +1 / −1 penalty. Three minutes. Target is a guess.',
+      settings: S({ seconds: 180, penalty: true, ops: { add: 2, sub: 2, mul: 2, div: 2, dec: 2, frac: 1, pct: 1, miss: 1 }, addMin: 100, addMax: 9999, mulAMin: 11, mulAMax: 99, mulBMin: 11, mulBMax: 99, carryMin: 3, review: true }) },
 
     // ---- topic levels: one area at a time, two to five minutes ----
     { id: 'tp-addsub', group: 'topics', name: 'Add & subtract', bar: 40,

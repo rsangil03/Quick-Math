@@ -13,7 +13,7 @@
   try { document.documentElement.dataset.theme = localStorage.getItem('quickmath.theme') || 'dark'; }
   catch (e) { document.documentElement.dataset.theme = 'dark'; }
 </script>
-<link rel="stylesheet" href="css/style.css?v=2026-12-19.1">
+<link rel="stylesheet" href="css/style.css?v=2026-12-21.3">
 </head>
 <body>
 <header class="top">
@@ -50,6 +50,7 @@
     <div class="timebar"><div id="run-bar"></div></div>
     <div id="q-card" class="q-card">
       <div id="q-review" class="review-tag" hidden>Past mistake</div>
+      <div id="q-hint" class="review-tag hint" hidden></div>
       <div id="q-text" class="q-text"></div>
       <div id="answer-area"></div>
     </div>
@@ -65,115 +66,20 @@
   <section id="view-progress" class="view" hidden></section>
 
   <section id="view-tricks" class="view" hidden>
-    <h2>Tricks and reference</h2>
-    <p class="sub">Shortcuts that turn a calculation into something you just know. Learn one section at a time, then use the drill button to practise it under the clock.</p>
-    <nav class="tk-toc">
-      <a href="#tk-add">Add &amp; subtract</a><a href="#tk-mul">Multiply</a><a href="#tk-div">Divide</a><a href="#tk-dec">Decimals</a><a href="#tk-frac">Fractions</a><a href="#tk-pct">Percentages</a><a href="#tk-check">Checking &amp; multiple choice</a><a href="#tk-seq">Sequences</a><a href="#tk-tables">Tables</a><a href="#tk-strat">Test strategy</a>
-    </nav>
+    <h2>Tricks</h2>
+    <p class="sub">Shortcuts only help once you pick the right one without thinking. Learn one or two tricks a week, in three steps:</p>
+    <ol class="tk-path">
+      <li><b>Learn</b> untimed. After each answer you see the trick applied to those numbers.</li>
+      <li><b>Which way?</b> Pick the fastest method for each problem. Choosing well is what makes fast people fast.</li>
+      <li><b>Speed drill</b> under the clock, once you get 6 of 8 right. Move on at 90% accuracy.</li>
+    </ol>
+    <nav class="tk-toc" id="tk-toc"></nav>
 
-    <div class="tk">
-      <article class="tk-sec" id="tk-add">
-        <header><h3>Addition &amp; subtraction</h3><button class="tk-drill" data-drill="add">Drill: 3-digit ±</button></header>
-        <dl>
-          <dt>Work left to right</dt><dd>Add the big parts first, as you say the number aloud.<code>478 + 365 → 700 + 130 + 13 = 843</code></dd>
-          <dt>Round and compensate</dt><dd>Move to a round number, then correct.<code>398 + 247 = 400 + 247 − 2 = 645</code><code>532 − 197 = 532 − 200 + 3 = 335</code></dd>
-          <dt>Subtract by counting up</dt><dd>Jump to the next round number, then to the target.<code>1000 − 637: 637 → 700 (63) → 1000 (300) = 363</code></dd>
-          <dt>Complements to 100 and 1000</dt><dd>Every digit to 9, the last one to 10.<code>1000 − 374 = 626 &nbsp;(3→6, 7→2, 4→6)</code></dd>
-          <dt>Same change on both sides</dt><dd>A difference stays the same if you shift both numbers.<code>83 − 47 = 86 − 50 = 36</code></dd>
-        </dl>
-      </article>
-
-      <article class="tk-sec" id="tk-mul">
-        <header><h3>Multiplication</h3><button class="tk-drill" data-drill="mul2">Drill: 2-digit ×</button></header>
-        <dl>
-          <dt>Split one factor</dt><dd><code>37 × 6 = 30×6 + 7×6 = 180 + 42 = 222</code><code>47 × 23 = 47×20 + 47×3 = 940 + 141 = 1081</code></dd>
-          <dt>Double and halve</dt><dd>Halve one side, double the other until it is easy.<code>16 × 35 = 8 × 70 = 560</code><code>4.5 × 18 = 9 × 9 = 81</code></dd>
-          <dt>×5, ×25, ×125</dt><dd><code>×5 = ×10 ÷ 2 &nbsp;·&nbsp; ×25 = ×100 ÷ 4 &nbsp;·&nbsp; ×125 = ×1000 ÷ 8</code><code>64 × 25 = 6400 ÷ 4 = 1600</code></dd>
-          <dt>×9, ×99, ×11</dt><dd><code>36 × 99 = 3600 − 36 = 3564</code><code>47 × 11 → 4 | 4+7 | 7 = 517 &nbsp;(carry if over 9: 78 × 11 = 858)</code></dd>
-          <dt>Difference of squares</dt><dd>Two numbers the same distance from a round one.<code>48 × 52 = 50² − 2² = 2496</code><code>37 × 43 = 40² − 3² = 1591</code></dd>
-          <dt>Near 100</dt><dd>Take the distances from 100.<code>97 × 94: 97 − 6 = 91 | 3 × 6 = 18 → 9118</code><code>104 × 107: 111 | 28 → 11128</code></dd>
-          <dt>Squares</dt><dd><code>Ends in 5: 65² → 6×7 | 25 = 4225</code><code>Near 50: (50+k)² = 2500 + 100k + k² → 53² = 2809</code><code>Next square: 31² = 30² + 30 + 31 = 961</code></dd>
-        </dl>
-      </article>
-
-      <article class="tk-sec" id="tk-div">
-        <header><h3>Division</h3><button class="tk-drill" data-drill="div">Drill: division</button></header>
-        <dl>
-          <dt>Simplify first</dt><dd>Divide both numbers by the same thing.<code>840 ÷ 24 = 140 ÷ 4 = 35</code><code>7.2 ÷ 0.08 = 720 ÷ 8 = 90</code></dd>
-          <dt>÷5, ÷25, ÷125</dt><dd><code>÷5 = ×2 ÷ 10 &nbsp;·&nbsp; ÷25 = ×4 ÷ 100 &nbsp;·&nbsp; ÷125 = ×8 ÷ 1000</code><code>345 ÷ 5 = 690 ÷ 10 = 69</code></dd>
-          <dt>Split the dividend</dt><dd>Into parts the divisor goes into cleanly.<code>882 ÷ 7 = (700 + 182) ÷ 7 = 100 + 26 = 126</code></dd>
-          <dt>Divisibility</dt><dd><code>3 / 9: digit sum divisible by 3 / 9</code><code>4: last two digits · 8: last three digits</code><code>6: even and divisible by 3 · 11: alternate digit sum (918 → 9−1+8 = 16, no)</code></dd>
-        </dl>
-      </article>
-
-      <article class="tk-sec" id="tk-dec">
-        <header><h3>Decimals</h3><button class="tk-drill" data-drill="dec">Drill: decimals</button></header>
-        <dl>
-          <dt>Ignore the point, then place it</dt><dd>Multiply as integers; the answer has as many decimal places as both factors together.<code>0.6 × 0.07 → 6 × 7 = 42, 3 places → 0.042</code></dd>
-          <dt>Shift both sides when dividing</dt><dd><code>4.8 ÷ 0.6 = 48 ÷ 6 = 8</code><code>0.36 ÷ 0.004 = 360 ÷ 4 = 90</code></dd>
-          <dt>Friendly multipliers</dt><dd><code>×0.5 = halve · ×0.25 = quarter · ×1.5 = add half · ×0.2 = ×2 ÷ 10</code><code>68 × 1.5 = 68 + 34 = 102</code></dd>
-          <dt>Line up for + and −</dt><dd>Pad with zeros so both have the same places.<code>12.4 − 3.75 = 12.40 − 3.75 = 8.65</code></dd>
-        </dl>
-      </article>
-
-      <article class="tk-sec" id="tk-frac">
-        <header><h3>Fractions</h3><button class="tk-drill" data-drill="frac">Drill: fractions</button></header>
-        <dl>
-          <dt>Add and subtract</dt><dd>Cross-multiply, then simplify.<code>a/b + c/d = (ad + bc) / bd → 2/3 + 3/4 = (8 + 9)/12 = 17/12</code></dd>
-          <dt>Compare two fractions</dt><dd>Cross-multiply and compare.<code>5/7 vs 7/10 → 50 vs 49 → 5/7 is bigger</code></dd>
-          <dt>Fraction of a number: divide first</dt><dd><code>3/8 of 64 = 64 ÷ 8 × 3 = 24</code></dd>
-          <dt>Dividing by a fraction</dt><dd>Multiply by the flip. Cancel before multiplying.<code>(4/9) ÷ (2/3) = 4/9 × 3/2 = 2/3</code></dd>
-          <dt>Patterns worth knowing</dt><dd><code>n/9 = 0.nnn… &nbsp;(4/9 = 0.444…)</code><code>n/11 = n × 0.0909… &nbsp;(3/11 = 0.2727…)</code><code>n/7 cycles 142857 (3/7 = 0.428571…)</code></dd>
-        </dl>
-      </article>
-
-      <article class="tk-sec" id="tk-pct">
-        <header><h3>Percentages</h3><button class="tk-drill" data-drill="pct">Drill: percentages</button></header>
-        <dl>
-          <dt>Swap the numbers</dt><dd>x% of y = y% of x.<code>16% of 25 = 25% of 16 = 4</code><code>8% of 50 = 50% of 8 = 4</code></dd>
-          <dt>Build from 10%, 5%, 1%</dt><dd><code>35% of 260 = 26 × 3 + 13 = 91</code><code>17% of 400 = 40 + 28 = 68</code></dd>
-          <dt>Changes multiply</dt><dd>Up a%, then down b%: multiply the factors.<code>+20% then −20% → 1.2 × 0.8 = 0.96 → −4%</code><code>+25% then −20% → 1.25 × 0.8 = 1 → back to start</code></dd>
-          <dt>Reverse a percentage</dt><dd>Divide by the factor.<code>After +25% it is 150 → 150 ÷ 1.25 = 120</code></dd>
-          <dt>What percent?</dt><dd>Part ÷ whole, then scale to 100.<code>18 of 72 → 18/72 = 1/4 = 25%</code></dd>
-        </dl>
-      </article>
-
-      <article class="tk-sec" id="tk-check">
-        <header><h3>Checking &amp; multiple choice</h3><button class="tk-drill" data-drill="mc">Drill: 4 options, −1 penalty</button></header>
-        <dl>
-          <dt>Last digit first</dt><dd>Work out only the last digit and drop options that don't match.<code>47 × 23 ends in 1 → only 1081 fits</code></dd>
-          <dt>Size check</dt><dd>Round both numbers. Most wrong options are off by a factor of 10 or a few units.<code>66 × ? = 138.6 → ≈ 140 ÷ 70 = 2 → pick 2.1, not 21</code></dd>
-          <dt>Digit-sum check (casting out nines)</dt><dd>The digit sums multiply like the numbers do.<code>34 × 27: 7 × 9 → 0 · 918: 9+1+8 = 18 → 0 ✓</code></dd>
-          <dt>Even / odd</dt><dd>odd × odd is odd; anything × even is even.</dd>
-          <dt>Missing operand</dt><dd>Turn it into a normal sum.<code>? + 417 = 1369 → 1369 − 417 = 952</code><code>475 ÷ ? = 95 → 475 ÷ 95 = 5</code></dd>
-        </dl>
-      </article>
-
-      <article class="tk-sec" id="tk-seq">
-        <header><h3>Number sequences</h3><button class="tk-drill" data-drill="seq">Drill: sequences</button><button class="tk-drill" data-drill="seqhard">Drill: hard</button><button class="tk-drill" data-drill="seqlet">Drill: letters</button></header>
-        <p class="sub">Check these in order. Most test sequences are one of them.</p>
-        <ol class="tk-list">
-          <li><b>Differences</b> are constant, or themselves form a pattern. <code>3, 7, 13, 21, 31 → +4, +6, +8, +10 → 43</code></li>
-          <li><b>Ratios</b>: × a constant, or × then +. <code>2, 5, 11, 23 → ×2 + 1 → 47</code></li>
-          <li><b>Two sequences interleaved</b>: look at every other term. <code>4, 30, 7, 27, 10, 24 → 13</code></li>
-          <li><b>Alternating operations</b>: +a, ×b, +a… <code>3, 6, 12, 15, 30 → 33</code></li>
-          <li><b>Each term is the sum of the two before</b>. <code>2, 5, 7, 12, 19 → 31</code></li>
-          <li><b>Squares, cubes or primes</b> with a small shift. <code>3, 8, 15, 24, 35 → n² − 1 → 48</code></li>
-          <li><b>Growing multipliers or divisors</b>: ×1, ×2, ×3… or ÷1, ÷2, ÷3… <code>720, 720, 360, 120, 30 → 6</code></li>
-          <li><b>Three-step cycles</b>: the rule repeats every three terms. <code>3, 5, 10, 7, 9, 18, 15 → +2, ×2, −3 → 17</code></li>
-          <li><b>Fractions</b>: track numerator and denominator separately. <code>1/2, 2/3, 3/4, 4/5 → 5/6</code>, <code>4, 2, 1, 1/2 → 1/4</code></li>
-          <li><b>Differences that are themselves famous</b>: primes, squares, or doubling. <code>1, 3, 6, 11, 18 → +2, +3, +5, +7 → 29</code></li>
-          <li><b>Digits</b>: add the digit sum. <code>12, 15, 21, 24, 30 → 33</code></li>
-          <li><b>Numbers glued together</b>: split each term. <code>318, 516, 714, 912 → 3|18, 5|16 … → 1110</code></li>
-          <li><b>Rules that skip terms</b>: each term can come from two or three back. <code>1, 1, 1, 2, 3, 4, 6 → previous + three back → 9</code></li>
-          <li><b>Letters</b>: turn them into positions (A=1 … Z=26) and solve as numbers. <code>A, C, F, J → 1, 3, 6, 10 → O</code></li>
-          <li><b>Letters that are initials</b>: days <code>M T W T F</code>, months <code>J F M A M</code>, planets <code>M V E M J</code>, one, two, three <code>O T T F F</code>, first, second <code>F S T F F</code>, notes <code>D R M F S</code>.</li>
-          <li><b>Known shapes</b>: triangular <code>1, 3, 6, 10</code>, n(n+1) <code>2, 6, 12, 20</code>, 2ⁿ ± n <code>3, 6, 11, 20 → 37</code></li>
-        </ol>
-      </article>
-
-      <article class="tk-sec tk-wide" id="tk-tables">
-        <header><h3>Reference tables</h3><button class="tk-drill" data-drill="mixed">Drill: everything mixed</button></header>
+    <article class="tk-sec tk-wide" id="tk-facts">
+      <header><h3>Fact base</h3><span class="tk-count">start here</span></header>
+      <p class="sub">Fast calculators recall these instead of working them out. Make each one instant, including the reverse form: knowing 7 × 8 does not make 56 ÷ 7 fast.</p>
+      <div class="tk-rows" id="tk-fact-rows"></div>
+      <details class="tk-ref"><summary>Show the reference tables</summary>
         <div class="tk-tables">
           <div>
             <h4>Squares 11–30</h4>
@@ -222,6 +128,45 @@
             <p class="tk-mono">2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 53 59 61 67 71 73 79 83 89 97</p>
           </div>
         </div>
+      </details>
+    </article>
+
+    <div class="tk" id="tk-secs"></div>
+
+    <div class="tk">
+      <article class="tk-sec" id="tk-seq">
+        <header><h3>Number sequences</h3></header>
+        <div class="tk-steps" id="tk-seq-steps"></div>
+        <p class="sub">Check these in order. Most test sequences are one of them.</p>
+        <ol class="tk-list">
+          <li><b>Differences</b> are constant, or themselves form a pattern. <code>3, 7, 13, 21, 31 → +4, +6, +8, +10 → 43</code></li>
+          <li><b>Ratios</b>: × a constant, or × then +. <code>2, 5, 11, 23 → ×2 + 1 → 47</code></li>
+          <li><b>Two sequences interleaved</b>: look at every other term. <code>4, 30, 7, 27, 10, 24 → 13</code></li>
+          <li><b>Alternating operations</b>: +a, ×b, +a… <code>3, 6, 12, 15, 30 → 33</code></li>
+          <li><b>Each term is the sum of the two before</b>. <code>2, 5, 7, 12, 19 → 31</code></li>
+          <li><b>Squares, cubes or primes</b> with a small shift. <code>3, 8, 15, 24, 35 → n² − 1 → 48</code></li>
+          <li><b>Growing multipliers or divisors</b>: ×1, ×2, ×3… or ÷1, ÷2, ÷3… <code>720, 720, 360, 120, 30 → 6</code></li>
+          <li><b>Three-step cycles</b>: the rule repeats every three terms. <code>3, 5, 10, 7, 9, 18, 15 → +2, ×2, −3 → 17</code></li>
+          <li><b>Fractions</b>: track numerator and denominator separately. <code>1/2, 2/3, 3/4, 4/5 → 5/6</code>, <code>4, 2, 1, 1/2 → 1/4</code></li>
+          <li><b>Differences that are themselves famous</b>: primes, squares, or doubling. <code>1, 3, 6, 11, 18 → +2, +3, +5, +7 → 29</code></li>
+          <li><b>Digits</b>: add the digit sum. <code>12, 15, 21, 24, 30 → 33</code></li>
+          <li><b>Numbers glued together</b>: split each term. <code>318, 516, 714, 912 → 3|18, 5|16 … → 1110</code></li>
+          <li><b>Rules that skip terms</b>: each term can come from two or three back. <code>1, 1, 1, 2, 3, 4, 6 → previous + three back → 9</code></li>
+          <li><b>Letters</b>: turn them into positions (A=1 … Z=26) and solve as numbers. <code>A, C, F, J → 1, 3, 6, 10 → O</code></li>
+          <li><b>Letters that are initials</b>: days <code>M T W T F</code>, months <code>J F M A M</code>, planets <code>M V E M J</code>, one, two, three <code>O T T F F</code>, first, second <code>F S T F F</code>, notes <code>D R M F S</code>.</li>
+          <li><b>Known shapes</b>: triangular <code>1, 3, 6, 10</code>, n(n+1) <code>2, 6, 12, 20</code>, 2ⁿ ± n <code>3, 6, 11, 20 → 37</code></li>
+        </ol>
+      </article>
+
+      <article class="tk-sec" id="tk-errors">
+        <header><h3>Label your errors</h3></header>
+        <p class="sub">Most mistakes happen at carries and borrows. After a run, put each mistake in one of four groups: each needs a different fix.</p>
+        <dl>
+          <dt>Fact</dt><dd>You recalled a fact wrong.<code>7 × 8 = 54</code>Fix: the Fact base drill for that set.</dd>
+          <dt>Carry</dt><dd>You lost a carry or a borrow.<code>68 + 57 = 115</code>Fix: round and compensate, or work left to right.</dd>
+          <dt>Strategy</dt><dd>You used a slow method for those numbers.<code>Counting up on 502 − 18</code>Fix: that section's Which way?</dd>
+          <dt>Misread</dt><dd>You solved a different problem.<code>Answered 6 × 9 for 6 × 8</code>Fix: slow down the first glance. It is attention, not maths.</dd>
+        </dl>
       </article>
 
       <article class="tk-sec tk-wide" id="tk-strat">
@@ -233,23 +178,27 @@
           </dl>
           <dl>
             <dt>Accuracy first</dt><dd>Get to 90% accuracy before you push speed. Speed grows by itself once the steps are automatic.</dd>
+            <dt>When to move up a level</dt><dd>When you beat the target three runs in a row with 90% accuracy or more. Make it harder with more carries and bigger numbers, not only more digits.</dd>
             <dt>Practise little and often</dt><dd>Two or three short timed runs a day beat one long session a week. Run a full firm simulation about once a week, and more often in the last week before the test.</dd>
           </dl>
           <dl>
             <dt>Nerves</dt><dd>A racing heart before a test is your body getting ready to perform. Treat it as energy, not as a warning.</dd>
+            <dt>The last week</dt><dd>Take the exact firm format every other day so the clock and answer style feel normal. Keep the daily mixed run, learn no new tricks, and sleep normally the night before.</dd>
             <dt>Before the real test</dt><dd>Warm up with one short run, so the first questions of the real test are not your first questions of the day.</dd>
           </dl>
         </div>
       </article>
     </div>
+    <p class="sub tk-mixed">All topics at once: <button class="tk-btn strong" data-drill="mixed">Mixed speed drill · 3 min</button></p>
   </section>
 </main>
 
 <footer class="foot">Progress is saved in this browser. Use Progress → Export to back it up or move it to another device.</footer>
 
-<script src="progress/progress.js?v=2026-12-19.1"></script>
-<script src="js/generators.js?v=2026-12-19.1"></script>
-<script src="js/presets.js?v=2026-12-19.1"></script>
-<script src="js/app.js?v=2026-12-19.1"></script>
+<script src="progress/progress.js?v=2026-12-21.3"></script>
+<script src="js/generators.js?v=2026-12-21.3"></script>
+<script src="js/presets.js?v=2026-12-21.3"></script>
+<script src="js/tricks.js?v=2026-12-21.3"></script>
+<script src="js/app.js?v=2026-12-21.3"></script>
 </body>
 </html>

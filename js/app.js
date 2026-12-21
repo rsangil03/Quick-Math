@@ -20,20 +20,22 @@
       var d = JSON.parse(localStorage.getItem(TKEY));
       if (d && d.version === 1) {
         d.mistakes = d.mistakes || []; d.customPresets = d.customPresets || [];
+        d.tricks = d.tricks || {};
         return d;
       }
     } catch (e) { /* storage blocked or corrupt */ }
-    return { version: 1, mistakes: [], customPresets: [], custom: null };
+    return { version: 1, mistakes: [], customPresets: [], custom: null, tricks: {} };
   }
   function saveT() { try { localStorage.setItem(TKEY, JSON.stringify(T)); } catch (e) { /* ignore */ } }
 
   // Missed items come back next session, then after 2 days, then after 7, then retire.
   var BOX_GAP = [0, 2 * DAY, 7 * DAY];
   function slimQ(q) { return { prompt: q.prompt, value: q.value, answer: q.answer, kind: q.kind, frac: q.frac, tag: q.tag, cat: q.cat }; }
-  function addMistake(q) {
+  // Each mistake remembers the preset it was made in and only comes back there (and in the global review).
+  function addMistake(q, src) {
     var m = T.mistakes.filter(function (x) { return x.q.prompt === q.prompt; })[0];
-    if (m) { m.box = 0; m.due = Date.now(); }
-    else T.mistakes.push({ q: slimQ(q), box: 0, due: Date.now() });
+    if (m) { m.box = 0; m.due = Date.now(); if (src) m.src = src; }
+    else T.mistakes.push({ q: slimQ(q), box: 0, due: Date.now(), src: src || null });
     if (T.mistakes.length > 300) T.mistakes = T.mistakes.slice(-300);
   }
   function reviewResult(q, ok) {
@@ -44,9 +46,14 @@
     if (m.box >= BOX_GAP.length) T.mistakes.splice(T.mistakes.indexOf(m), 1);
     else m.due = Date.now() + BOX_GAP[m.box];
   }
-  function dueMistakes(cats) {
+  function dueMistakes(src) {
     var now = Date.now();
-    return T.mistakes.filter(function (m) { return m.due <= now && (!cats || cats[m.q.cat]); });
+    return T.mistakes.filter(function (m) { return m.due <= now && (!src || m.src === src); });
+  }
+  function mistakeGroups() {
+    var g = {}, order = [];
+    dueMistakes().forEach(function (m) { var k = m.src || ''; if (!g[k]) { g[k] = 0; order.push(k); } g[k]++; });
+    return order.map(function (k) { var p = k && findPreset(k); return { src: k, n: g[k], name: p ? p.name : k === 'mixrev' ? 'Mixed review' : k ? k.replace(/^drill-/, 'Drill: ').replace(/^fact-/, 'Fact base: ') : 'Older mistakes' }; });
   }
 
   // ---------- presets ----------
@@ -59,12 +66,15 @@
     if (p.bar) return p.bar;
     return P ? P.getBar(p.id) : '–';
   }
+  var CARRY_OPTS = [['any', 'Any number', null, null], ['0', 'None', 0, 0], ['le1', 'At most 1', null, 1], ['1-2', '1 or 2', 1, 2], ['ge2', '2 or more', 2, null], ['ge3', '3 or more', 3, null]];
+  function carryKey(s) { var k = CARRY_OPTS.filter(function (o) { return o[2] === (s.carryMin == null ? null : s.carryMin) && o[3] === (s.carryMax == null ? null : s.carryMax); })[0]; return k ? k[0] : 'any'; }
   function scoringOf(s) { return s.penalty ? 'net' : 'correct'; }
   function describe(s) {
     var ops = Object.keys(s.ops).filter(function (k) { return s.ops[k] > 0; }).map(function (k) { return QM.OPS[k].split(' (')[0].toLowerCase(); });
     var len = s.mode === 'time' ? 'as many as you can in ' + mmss(s.seconds * 1000) : s.count + ' questions in ' + mmss(s.seconds * 1000);
     return cap(len) + '. ' + cap(ops.join(', ')) + '. ' + (s.answer === 'mc' ? s.choices + ' options' : 'Typed') + ', ' +
       (s.penalty ? '+1 / −1' : 'no penalty') + (s.allowSkip ? ', skipping allowed' : '') + '.' +
+      (carryKey(s) !== 'any' ? ' Carries per sum or product: ' + CARRY_OPTS.filter(function (o) { return o[0] === carryKey(s); })[0][1].toLowerCase() + '.' : '') +
       (s.ops.seq > 0 && QM.SEQ_LEVELS ? ' Sequences: ' + QM.SEQ_LEVELS[s.seqLevel != null ? s.seqLevel : 2].split(' (')[0].toLowerCase() + ', ' + QM.SEQ_KINDS[s.seqKind != null ? s.seqKind : 1].toLowerCase() + '.' : '');
   }
   function cap(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
@@ -80,6 +90,7 @@
     if (view === 'home') renderHome();
     if (view === 'custom') renderCustom();
     if (view === 'progress') renderProgress();
+    if (view === 'tricks') renderTricks();
     window.scrollTo(0, 0);
   }
 
@@ -105,6 +116,78 @@
       '</button>';
   }
 
+  // ---------- Train: Today plan (levels only), lists ----------
+  // Level-up rule from the research: target beaten on 3 runs in a row with 90%+ accuracy.
+  function levelStreak(id) {
+    if (!P) return 0;
+    var p = findPreset(id), bar = barFor(p), n = 0;
+    var h = P.getHistory({ presetId: id, limit: 10 });
+    for (var i = 0; i < h.length; i++) { if (h[i].score >= bar && h[i].accuracy >= 0.9) n++; else break; }
+    return n;
+  }
+  function todayLevel(levels) {
+    if (T.todayLevel && findPreset(T.todayLevel)) return findPreset(T.todayLevel);
+    for (var i = 0; i < levels.length; i++) if (levelStreak(levels[i].id) < 3) return levels[i];
+    return levels[levels.length - 1];
+  }
+  var TOPIC_OF = [[/^Addition|^Subtraction/, 'tp-addsub'], [/^Multiplication/, 'tp-mul'], [/^Division/, 'tp-div'], [/^Decimal/, 'tp-dec'],
+    [/^Fraction/, 'tp-frac'], [/percent|^Percent/i, 'tp-pct'], [/^Missing/, 'tp-miss'], [/^Sequence|^Letters/, 'tp-seq']];
+  function topicForTag(tag) { for (var i = 0; i < TOPIC_OF.length; i++) if (TOPIC_OF[i][0].test(tag)) return TOPIC_OF[i][1]; return null; }
+  // weakest question type in the last 10 runs of one level
+  function weakestIn(id) {
+    if (!P) return null;
+    var agg = {};
+    P.getHistory({ presetId: id, limit: 10 }).forEach(function (sx) {
+      var t = sx.typeStats || {};
+      Object.keys(t).forEach(function (k) { var a = agg[k] = agg[k] || { n: 0, ok: 0, ms: 0 }; a.n += t[k].n; a.ok += t[k].ok; a.ms += t[k].ms; });
+    });
+    var list = Object.keys(agg).filter(function (k) { return agg[k].n >= 5 && topicForTag(k); }).map(function (k) {
+      var a = agg[k]; return { type: k, acc: a.ok / a.n, sec: a.ms / a.n / 1000, topic: topicForTag(k) };
+    }).sort(function (a, b) { return (a.acc - b.acc) || (b.sec - a.sec); });
+    return list[0] || null;
+  }
+  function ranToday(id) {
+    if (!P) return false;
+    var h = P.getHistory({ presetId: id, limit: 1 })[0];
+    return !!h && new Date(h.endedAt).toDateString() === new Date().toDateString();
+  }
+  function todayBlock(levels) {
+    var lv = todayLevel(levels), idx = levels.indexOf(lv), streak = levelStreak(lv.id), due = dueMistakes(lv.id).length;
+    var weak = weakestIn(lv.id), wp = weak && findPreset(weak.topic), next = levels[idx + 1];
+    function row(done, label, what, btn) {
+      return '<div class="today-row' + (done ? ' done' : '') + '"><span class="t-mark">' + (done ? '✓' : '') + '</span><span class="t-label">' + label + '</span><span class="t-what">' + what + '</span>' + btn + '</div>';
+    }
+    var pick = '<select id="today-level" aria-label="Level for today"><option value="">Auto (' + esc(todayLevelAuto(levels).name.split(' · ')[0]) + ')</option>' +
+      levels.map(function (l) { return '<option value="' + l.id + '"' + (T.todayLevel === l.id ? ' selected' : '') + '>' + esc(l.name) + '</option>'; }).join('') + '</select>';
+    var html = '<section class="today"><div class="today-head"><h2>Today</h2><span class="sub">Improve on ' + esc(lv.name) + '</span>' + pick + '</div>';
+    if (due) html += row(false, 'Warm-up', due + ' past mistake' + (due > 1 ? 's' : '') + ' from this level', '<button class="tk-btn" data-start="review:' + lv.id + '">Start</button>');
+    html += row(weak && wp ? ranToday(wp.id) : false, 'Technique', weak && wp ? esc(wp.name) + ' <small>(your weakest here: ' + esc(weak.type) + ', ' + pct(weak.acc) + ', ' + weak.sec.toFixed(1) + ' s)</small>' : '<small>After about 20 answers on this level, your weakest area shows here.</small>',
+      weak && wp ? '<button class="tk-btn" data-start="' + wp.id + '">Start</button>' : '');
+    html += row(ranToday(lv.id), 'Level run', esc(lv.name) + ' <small>· target ' + barFor(lv) + ' · ' + streak + ' / 3 runs in a row above target at 90%</small>', '<button class="tk-btn strong" data-start="' + lv.id + '">Start</button>');
+    if (streak >= 3 && next) html += '<p class="tip">You beat the target 3 runs in a row with 90%+ accuracy: ready for <button class="link" data-start="' + next.id + '">' + esc(next.name) + '</button>.</p>';
+    return html + '</section>';
+  }
+  function todayLevelAuto(levels) { var keep = T.todayLevel; T.todayLevel = null; var l = todayLevel(levels); T.todayLevel = keep; return l; }
+
+  // Topics sorted by weakness (rank ratio), the three weakest marked
+  function topicOrder(topics) {
+    var played = [], rest = [];
+    topics.forEach(function (p) { var r = P && P.getRank(p.id); if (r) played.push({ p: p, r: r.ratio }); else rest.push(p); });
+    played.sort(function (a, b) { return a.r - b.r; });
+    return { list: played.map(function (x) { return x.p; }).concat(rest), weak: played.slice(0, 3).map(function (x) { return x.p.id; }) };
+  }
+  // Mixed review: the three weakest topics interleaved, never the same topic twice in a row
+  function mixedReviewPreset(topics) {
+    var o = topicOrder(topics.filter(function (p) { return !/seq|letters/.test(p.id); }));
+    var pick = o.list.slice(0, 3), gens = pick.map(function (p) { return QM.makeGenerator(p.settings); });
+    var last = -1;
+    return { id: 'mixrev', name: 'Mixed review', unranked: true, group: 'topics', slash: pick.some(function (p) { return p.id === 'tp-frac'; }),
+      desc: 'Your weakest topics mixed question by question: ' + pick.map(function (p) { return p.name; }).join(', ') + '. Mixing beats practising one type at a time weeks later. Three minutes, practice only.',
+      settings: QM.mergeSettings({ ops: { add: 1 }, seconds: 180, review: true }),
+      gen: function () { var i; do { i = Math.floor(Math.random() * gens.length); } while (gens.length > 1 && i === last); last = i; return gens[i](); } };
+  }
+
+  function topicsOpen() { try { return localStorage.getItem('quickmath.topics') === 'all'; } catch (e) { return false; } }
   function renderHome() {
     var levels = QM.PRESETS.filter(function (p) { return p.group === 'levels'; });
     var firms = QM.PRESETS.filter(function (p) { return p.group === 'firms'; });
@@ -121,11 +204,18 @@
     } else if (due) {
       html += '<div class="streak"><button class="link" data-start="review">Review ' + due + ' past mistakes</button></div>';
     }
-    html += '<div class="home-cols"><section><h2>Practice levels</h2><p class="sub">Short daily runs. Aim for 90% accuracy before moving up a level.</p><div class="plist">' + levels.map(presetCard).join('') + '</div></section>';
+    html += todayBlock(levels);
+    html += '<div class="home-cols"><section><h2>Practice levels</h2><p class="sub">Short daily runs. Move up after 3 runs in a row above target with 90% accuracy.</p><div class="plist">' + levels.map(presetCard).join('') + '</div></section>';
     html += '<section><h2>Firm-style simulations</h2><p class="sub">Exact clocks and scoring of reported online tests. Formats are candidate-reported and can change.</p><div class="plist">' + firms.map(presetCard).join('') + '</div></section></div>';
-    html += '<section><h2>Topic levels</h2><p class="sub">One area at a time. Use them to fix the weak spots your Progress page shows. Targets are guesses you can edit.</p><div class="plist home-cols">' +
-      '<div>' + topics.slice(0, Math.ceil(topics.length / 2)).map(presetCard).join('') + '</div>' +
-      '<div>' + topics.slice(Math.ceil(topics.length / 2)).map(presetCard).join('') + '</div></div></section>';
+    var o = topicOrder(topics), open = topicsOpen(), shownT = open ? o.list : o.list.slice(0, 6);
+    function tcard(p) { var c = presetCard(p); return o.weak.indexOf(p.id) >= 0 ? c.replace('<span class="p-name">' + esc(p.name) + '</span>', '<span class="p-name">' + esc(p.name) + ' <span class="weak">weak</span></span>') : c; }
+    var mr = mixedReviewPreset(topics);
+    html += '<section><h2>Topic levels</h2><p class="sub">One area at a time, weakest first. Targets are guesses you can edit.</p>' +
+      '<div class="plist compact"><button class="preset" data-start="mixrev"><span class="p-main"><span class="p-name">Mixed review</span><span class="p-desc">' + esc(mr.desc) + '</span></span><span class="p-rank"><span class="rank none">Practice</span></span><span class="p-num"></span><span class="p-num"></span></button></div>' +
+      '<div class="plist compact home-cols">' +
+      '<div>' + shownT.slice(0, Math.ceil(shownT.length / 2)).map(tcard).join('') + '</div>' +
+      '<div>' + shownT.slice(Math.ceil(shownT.length / 2)).map(tcard).join('') + '</div></div>' +
+      '<p class="sub"><button class="link" id="topics-toggle">' + (open ? 'Show fewer topics' : 'Show all ' + topics.length + ' topics') + '</button></p></section>';
     html += '<h2>My presets</h2>';
     if (T.customPresets.length) {
       html += '<div class="plist">' + T.customPresets.map(function (p) {
@@ -136,6 +226,15 @@
     }
     $('#view-home').innerHTML = html;
   }
+  document.addEventListener('change', function (e) {
+    if (e.target.id !== 'today-level') return;
+    T.todayLevel = e.target.value || null; saveT(); renderHome();
+  });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('#topics-toggle')) return;
+    try { localStorage.setItem('quickmath.topics', topicsOpen() ? 'few' : 'all'); } catch (err) { /* ignore */ }
+    var y = window.scrollY; renderHome(); window.scrollTo(0, y);
+  });
 
   // ---------- custom builder ----------
   function customDefaults() {
@@ -161,6 +260,8 @@
       '<div class="row">' + num('addMin', 'Add/subtract from', 0) + num('addMax', 'to', 1) + '</div>' +
       '<div class="row">' + num('mulAMin', 'Multiply: first factor from', 1) + num('mulAMax', 'to', 1) + '</div>' +
       '<div class="row">' + num('mulBMin', 'Second factor from', 1) + num('mulBMax', 'to', 1) + '</div>' +
+      '<div class="row"><label>Carries and borrows (+, −, ×)<select name="carries">' + CARRY_OPTS.map(function (o) { return '<option value="' + o[0] + '"' + (carryKey(s) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div>' +
+      '<p class="sub">Carries are what make sums slow and error-prone. Raise them before adding digits.</p>' +
       '<p class="sub">Division uses the multiplication ranges in reverse. Decimals, fractions, percentages, missing operands and sequences use their own built-in ranges.</p></fieldset>' +
       '<fieldset><legend>Question types</legend><div class="ops">' + opsHtml + '</div>' +
       '<div class="row"><label>Sequence difficulty<select name="seqLevel">' + [1, 2, 3, 5, 0, 4].map(function (k) {
@@ -195,6 +296,8 @@
     var f = $('#custom-form'), s = QM.mergeSettings({}), ops = {};
     $$('input[name=op]', f).forEach(function (i) { if (i.checked) ops[i.value] = 1; });
     s.ops = ops;
+    var co = CARRY_OPTS.filter(function (o) { return o[0] === f.elements.carries.value; })[0] || CARRY_OPTS[0];
+    s.carryMin = co[2]; s.carryMax = co[3];
     ['addMin', 'addMax', 'mulAMin', 'mulAMax', 'mulBMin', 'mulBMax', 'seconds', 'count', 'choices'].forEach(function (n) {
       var v = parseInt(f.elements[n].value, 10); if (!isNaN(v)) s[n] = v;
     });
@@ -239,16 +342,16 @@
   var run = null;
   function startRun(p) {
     var s = p.settings;
-    var gen = p.queue ? queueGen(p.queue) : QM.makeGenerator(s);
-    var cats = null;
-    if (s.review && !p.queue) { cats = {}; Object.keys(s.ops).forEach(function (k) { if (s.ops[k] > 0) cats[k] = 1; }); }
+    var gen = p.queue ? queueGen(p.queue) : p.gen ? p.gen : QM.makeGenerator(s);
     run = {
-      p: p, s: s, gen: gen, reviewPool: cats ? dueMistakes(cats).slice(0, 15) : [],
+      p: p, s: s, gen: gen, reviewPool: s.review && !p.queue ? dueMistakes(p.id).slice(0, 15) : [],
       n: 0, correct: 0, wrong: 0, skipped: 0, log: [], q: null, qStart: 0,
       best: (p.id === 'review' || p.unranked) ? null : bestOf(p.id), total: s.seconds * 1000
     };
     var items = (p.queue || []).concat(run.reviewPool.map(function (m) { return m.q; }));
-    run.kpSlash = s.ops.frac > 0 || s.ops.seq > 0 || items.some(function (q) { return q.kind === 'frac' || q.cat === 'seq'; });
+    run.kpSlash = !!p.slash || s.ops.frac > 0 || s.ops.seq > 0 || items.some(function (q) { return q.kind === 'frac' || q.cat === 'seq'; });
+    $('#view-run').classList.toggle('learn', !!s.learn);
+    $('#q-card').classList.remove('ok', 'bad');
     show('run');
     $('#run-name').textContent = p.name;
     run.start = performance.now();
@@ -268,16 +371,18 @@
     if (!q) q = run.gen();
     if (!q) return finish();
     run.q = q; run.n++;
-    if (run.s.answer === 'mc') q.options = QM.mcOptions(q, run.s.choices);
+    if (run.s.answer === 'mc' && !q.options) q.options = QM.mcOptions(q, run.s.choices);
     renderQuestion();
     run.qStart = performance.now();
   }
   function renderQuestion() {
     var q = run.q, s = run.s;
-    $('#q-text').textContent = q.prompt + (q.cat === 'seq' ? '' : ' =');
+    $('#q-text').textContent = q.prompt + (q.cat === 'seq' || q.noEq || /[=?]/.test(q.prompt) ? '' : ' =');
     $('#q-review').hidden = !q.review;
+    var hint = s.learn ? (q.ask || (q.tag && q.cat !== 'seq' ? q.tag : '')) : '';
+    $('#q-hint').textContent = hint; $('#q-hint').hidden = !hint;
     var area = $('#answer-area');
-    if (s.answer === 'mc') {
+    if (isMC(q)) {
       area.innerHTML = '<div class="options">' + q.options.map(function (o, i) {
         return '<button class="opt" data-opt="' + i + '"><kbd>' + (i + 1) + '</kbd> ' + esc(o) + '</button>';
       }).join('') + '</div>';
@@ -292,7 +397,7 @@
         (s.allowSkip ? '<button id="skip" class="ghost">Skip' + (kp ? '' : ' (Tab)') + '</button>' : '');
       if (!kp) $('#ans').focus();
     }
-    showKeypad(s.answer !== 'mc' && kpActive(q));
+    showKeypad(!isMC(q) && kpActive(q));
     updateHud();
   }
   function answer(given, ok, skipped) {
@@ -302,13 +407,36 @@
     else run.wrong++;
     run.log.push({ prompt: q.prompt, answer: q.answer, given: skipped ? '' : given, ms: ms, ok: !!ok, skipped: !!skipped, tag: q.tag, review: !!q.review });
     if (q.review) reviewResult(q, ok);
-    else if (!ok) addMistake(q);
+    else if (!ok && !run.s.learn) addMistake(q, run.p.id);
     if (run.s.feedback && !skipped) flash(ok);
+    if (run.s.learn) return explain(q, given, ok);
     next();
   }
+  function isMC(q) { return !!run && (run.s.answer === 'mc' || !!(q && q.mc)); }
+  // Learn mode: after each answer, show the trick applied to these numbers; Enter goes on.
+  function explain(q, given, ok) {
+    run.waiting = true;
+    showKeypad(false);
+    var steps = (q.steps || []).slice();
+    if (q.cat === 'seq') {
+      steps = ['Pattern: ' + String(q.tag || '').replace(/^Sequence: /, '')];
+      var t = (q.terms || []).concat([q.value]);
+      if (t.every(function (x) { return typeof x === 'number'; })) {
+        steps.push('Differences: ' + t.slice(1).map(function (x, i) { var d = Math.round((x - t[i]) * 1e6) / 1e6; return (d >= 0 ? '+' : '−') + Math.abs(d); }).join(', '));
+      }
+    }
+    $('#answer-area').innerHTML = '<div class="explain">' +
+      '<div class="verdict ' + (ok ? 'ok' : 'bad') + '">' + (ok ? 'Right' : 'Not quite' + (given !== '' ? ': you said ' + esc(given) : '')) + ' · answer <b>' + esc(q.answer) + '</b></div>' +
+      (steps.length ? '<ol class="steps">' + steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' : '') +
+      '<button class="primary" id="learn-next">' + (run.s.mode === 'count' && run.n >= run.s.count ? 'See results' : 'Next') + ' (Enter)</button></div>';
+    $('#learn-next').focus({ preventScroll: true });
+    updateHud();
+  }
+  function learnNext() { if (run && run.waiting) { run.waiting = false; next(); } }
   function flash(ok) {
     var el = $('#q-card');
     el.classList.remove('ok', 'bad'); void el.offsetWidth; el.classList.add(ok ? 'ok' : 'bad');
+    clearTimeout(flash.t); flash.t = setTimeout(function () { el.classList.remove('ok', 'bad'); }, 650);
   }
   function score() { return run.s.penalty ? run.correct - run.wrong : run.correct; }
   function tick() {
@@ -342,7 +470,9 @@
     var unanswered = r.s.mode === 'count' ? r.s.count - (r.correct + r.wrong + r.skipped) : 0;
     // the question on screen when time ran out does not count
     if (r.s.mode === 'time') r.n = r.correct + r.wrong + r.skipped;
+    trickProgress(r);
     saveT();
+    if (r.s.learn) { renderLearnResults(r); run = null; return; }
     var result = null;
     if (P && (r.correct + r.wrong) > 0) {
       result = P.recordSession({
@@ -403,13 +533,23 @@
   }
 
   // ---------- progress view ----------
+  function historyGroup(id) {
+    var p = findPreset(id), g = p && p.group;
+    if (g === 'levels') return 'Levels';
+    if (g === 'firms') return 'Firm tests';
+    if (g === 'topics') return 'Topics';
+    if (g === 'mine' || /^c_/.test(id)) return 'My presets';
+    return 'Drills and review';
+  }
   function renderProgress() {
     var el = $('#view-progress');
     var due = T.mistakes.length;
     el.innerHTML = '<h2>Progress</h2><div id="dash"></div>' +
       '<h3>Mistake replay</h3><p class="sub">' + due + ' question' + (due === 1 ? '' : 's') + ' waiting, ' + dueMistakes().length + ' due now.' +
-      (dueMistakes().length ? ' <button class="link" data-start="review">Review now</button>' : '') + '</p>';
-    if (P) P.renderDashboard($('#dash'), { onImport: function () { T = loadT(); renderProgress(); } });
+      (dueMistakes().length ? ' <button class="link" data-start="review">Review all</button>' : '') + '</p>' +
+      (dueMistakes().length ? '<p class="sub">By level: ' + mistakeGroups().map(function (g) { return '<button class="link" data-start="review:' + esc(g.src) + '">' + esc(g.name) + ' ' + g.n + '</button>'; }).join(' · ') + '</p>' : '');
+    if (P) P.renderDashboard($('#dash'), { onImport: function () { T = loadT(); renderProgress(); }, groupOf: historyGroup,
+      onChange: function () { var y = window.scrollY; renderProgress(); window.scrollTo(0, y); } });
     else $('#dash').innerHTML = '<p class="sub">progress/progress.js is missing, so ranks and history are off.</p>';
   }
 
@@ -435,23 +575,133 @@
       desc: describe(s) + ' Practice only: not counted for ranks.' });
   }
 
+  // ---------- Tricks: learn untimed, choose the method, then speed ----------
+  var DRILL_SEC = { add: 'add', mul2: 'mul', div: 'div', dec: 'dec', frac: 'frac', pct: 'pct', mc: 'check', seq: 'seq', seqhard: 'seq', seqlet: 'seq', mixed: 'mixed' };
+  var LEARN_N = 8, LEARNED_AT = 6;
+  function tk() { T.tricks = T.tricks || {}; ['learn', 'compare', 'speed', 'facts'].forEach(function (k) { T.tricks[k] = T.tricks[k] || {}; }); return T.tricks; }
+  function learnSettings() { return QM.mergeSettings({ ops: {}, mode: 'count', count: LEARN_N, seconds: 3600, feedback: true, learn: true }); }
+  function startLearn(id) {
+    if (id === 'seq') {
+      var g = QM.makeGenerator(QM.mergeSettings({ ops: { seq: 1 }, seqLevel: 0, seqKind: 1 }));
+      return openReady({ id: 'learn-seq', name: 'Learn: number sequences', unranked: true, learn: true, sec: 'seq', slash: true, gen: g, settings: learnSettings(),
+        desc: LEARN_N + ' sequences, untimed. After each answer you see the pattern and the differences. Check the list on the Tricks page in order.' });
+    }
+    var info = QM.trickById(id); if (!info) return;
+    openReady({ id: 'learn-' + id, name: 'Learn: ' + info.t.name, unranked: true, learn: true, trick: id, sec: info.sec.id, slash: info.sec.id === 'frac',
+      gen: function () { return QM.trickQuestion(id); }, settings: learnSettings(),
+      desc: info.t.when + ' Example: ' + info.t.ex + '. ' + LEARN_N + ' questions, untimed. After each answer you see the steps for those numbers.' });
+  }
+  function startCompare(secId) {
+    var sec = QM.TRICK_SECTIONS.filter(function (x) { return x.id === secId; })[0]; if (!sec) return;
+    openReady({ id: 'which-' + secId, name: 'Which way? ' + sec.title, unranked: true, learn: true, compareSec: secId,
+      gen: function () { return QM.compareQuestion(secId); }, settings: learnSettings(),
+      desc: 'Pick the fastest method for each problem (keys 1–4 or click). No need to solve it. ' + LEARN_N + ' questions, untimed, with the steps after each one.' });
+  }
+  function startFact(id) {
+    var set = QM.FACT_SETS.filter(function (x) { return x.id === id; })[0]; if (!set) return;
+    var s = QM.mergeSettings({ ops: {}, seconds: 90, feedback: true });
+    openReady({ id: 'fact-' + id, name: 'Fact base: ' + set.name, unranked: true, factSet: id, slash: !!set.slash,
+      gen: function () { return QM.factQuestion(id); }, settings: s,
+      desc: 'Large shuffled set, forward and reverse (' + set.ex + '). 90 seconds, typed. Aim for under 1 second each. Practice only: not counted for ranks.' + (set.slash ? ' Type fractions as 3/8.' : '') });
+  }
+  function trickProgress(r) {
+    var p = r.p, n = r.correct + r.wrong, d = tk(), now = Date.now(), acc = n ? r.correct / n : 0;
+    if (!n) return;
+    function upd(map, key, extra) { var o = map[key] || {}; o.best = Math.max(o.best || 0, r.correct); o.last = r.correct; o.acc = acc; o.n = n; o.runs = (o.runs || 0) + 1; o.at = now; if (extra) extra(o); map[key] = o; }
+    if (p.trick) upd(d.learn, p.trick);
+    else if (p.id === 'learn-seq') upd(d.learn, 'seq');
+    if (p.compareSec) upd(d.compare, p.compareSec);
+    if (p.factSet) upd(d.facts, p.factSet, function (o) { o.bestAcc = Math.max(o.bestAcc || 0, acc); });
+    if (/^drill-/.test(p.id) && DRILL_SEC[p.id.slice(6)]) upd(d.speed, p.id.slice(6), function (o) { o.bestAcc = Math.max(o.bestAcc || 0, n >= 10 ? acc : 0); });
+  }
+  function renderLearnResults(r) {
+    var p = r.p, n = r.correct + r.wrong, good = r.correct >= LEARNED_AT;
+    var wrong = r.log.filter(function (x) { return !x.ok; });
+    var sec = QM.TRICK_SECTIONS.filter(function (x) { return x.id === p.sec || x.id === p.compareSec; })[0];
+    var html = '<div class="results"><h2>' + esc(p.name) + '</h2>' +
+      '<div class="big-score"><b>' + r.correct + ' / ' + n + '</b><span>right</span></div>';
+    if (p.compareSec) html += '<p class="tip">' + (good ? 'You pick the right method. Now use it under the clock: run the speed drill.' : 'Read the rule beside each trick, then go again. Picking the method that fits the numbers is what makes fast people fast.') + '</p>';
+    else html += '<p class="tip">' + (good ? 'Learned. ' + (sec && sec.compare ? 'Next: Which way? for this section, then the speed drill.' : 'Next: the speed drill for this section.') : 'Under ' + LEARNED_AT + ' of ' + LEARN_N + '. Read the steps of the ones you missed, then go again.') + '</p>';
+    if (wrong.length) {
+      html += '<h3>Missed</h3><table class="tbl"><tr><th>Question</th><th>You</th><th>Answer</th></tr>' +
+        wrong.map(function (x) { return '<tr><td>' + esc(x.prompt) + '</td><td class="bad">' + esc(x.given) + '</td><td>' + esc(x.answer) + '</td></tr>'; }).join('') + '</table>';
+    }
+    html += '<div class="actions"><button class="primary" id="again">Again (Enter)</button>' +
+      (sec && sec.compare && !p.compareSec ? '<button data-compare="' + sec.id + '">Which way?</button>' : '') +
+      (sec && sec.drill ? '<button data-drill="' + sec.drill + '">Speed drill</button>' : '') +
+      (p.id === 'learn-seq' ? '<button data-drill="seq">Speed drill</button>' : '') +
+      '<button data-view="tricks">Back to Tricks</button></div></div>';
+    $('#view-results').innerHTML = html;
+    pending = p; resultsAt = Date.now();
+    show('results');
+    $('#again').focus({ preventScroll: true });
+  }
+
+  function renderTricks() {
+    var d = tk();
+    function mark(rec) {
+      if (!rec) return '<span class="tk-mark" title="Not tried yet">○</span>';
+      if (rec.best >= LEARNED_AT) return '<span class="tk-mark done" title="Learned: best ' + rec.best + ' / ' + LEARN_N + '">✓</span>';
+      return '<span class="tk-mark part" title="Best ' + rec.best + ' / ' + LEARN_N + '">' + rec.best + '/' + LEARN_N + '</span>';
+    }
+    function learnedIn(sec) { return sec.tricks.filter(function (t) { var x = d.learn[t.id]; return x && x.best >= LEARNED_AT; }).length; }
+    function speedTxt(key) { var x = d.speed[key]; return x ? 'last ' + pct(x.acc) + ' · ' + x.last + ' right' : ''; }
+    // contents
+    var toc = '<a href="#tk-facts" data-tk="tk-facts">Fact base</a>' + QM.TRICK_SECTIONS.map(function (sec) {
+      return '<a href="#tk-' + sec.id + '" data-tk="tk-' + sec.id + '">' + esc(sec.title) + ' <small>' + learnedIn(sec) + '/' + sec.tricks.length + '</small></a>';
+    }).join('') + '<a href="#tk-seq" data-tk="tk-seq">Sequences</a><a href="#tk-errors" data-tk="tk-errors">Label your errors</a><a href="#tk-strat" data-tk="tk-strat">Test strategy</a>';
+    $('#tk-toc').innerHTML = toc;
+    // fact base
+    $('#tk-fact-rows').innerHTML = QM.FACT_SETS.map(function (f) {
+      var x = d.facts[f.id];
+      return '<div class="tk-row"><span class="tk-main"><b>' + esc(f.name) + '</b><code>' + esc(f.ex) + '</code></span>' +
+        '<span class="tk-stat">' + (x ? 'best ' + x.best + ' in 90 s · last ' + pct(x.acc) : '') + '</span>' +
+        '<button class="tk-btn" data-fact="' + f.id + '">Drill 90 s</button></div>';
+    }).join('');
+    // sections
+    $('#tk-secs').innerHTML = QM.TRICK_SECTIONS.map(function (sec) {
+      var cmp = d.compare[sec.id];
+      return '<article class="tk-sec" id="tk-' + sec.id + '"><header><h3>' + esc(sec.title) + '</h3><span class="tk-count">' + learnedIn(sec) + ' of ' + sec.tricks.length + ' learned</span></header>' +
+        sec.tricks.map(function (t) {
+          return '<div class="tk-row">' + mark(d.learn[t.id]) + '<span class="tk-main"><b>' + esc(t.name) + '</b><span class="tk-when">' + esc(t.when) + '</span><code>' + esc(t.ex) + '</code></span>' +
+            '<button class="tk-btn" data-learn="' + t.id + '">Learn</button></div>';
+        }).join('') +
+        '<div class="tk-steps">' +
+        (sec.compare ? '<button class="tk-btn" data-compare="' + sec.id + '">Which way?</button><span class="tk-stat">' + (cmp ? 'best ' + cmp.best + ' / ' + LEARN_N : 'pick the method that fits') + '</span>' : '') +
+        '<button class="tk-btn strong" data-drill="' + sec.drill + '">Speed drill · 2 min</button><span class="tk-stat">' + speedTxt(sec.drill) + '</span></div>' +
+        '</article>';
+    }).join('');
+    var sq = d.learn.seq;
+    $('#tk-seq-steps').innerHTML = mark(sq) + '<button class="tk-btn" data-learn="seq">Learn (untimed, pattern shown)</button>' +
+      '<button class="tk-btn strong" data-drill="seq">Speed · 5 min</button><button class="tk-btn" data-drill="seqhard">Hard</button><button class="tk-btn" data-drill="seqlet">Letters</button>' +
+      '<span class="tk-stat">' + speedTxt('seq') + '</span>';
+  }
+
   function startById(id) {
-    if (id === 'review') {
-      var items = dueMistakes().slice(0, 40).map(function (m) { return Object.assign({}, m.q); });
+    if (id === 'review' || /^review:/.test(id)) {
+      var src = id === 'review' ? null : id.slice(7);
+      var items = (src === '' ? dueMistakes().filter(function (m) { return !m.src; }) : dueMistakes(src)).slice(0, 40).map(function (m) { return Object.assign({}, m.q); });
       if (!items.length) return;
-      openReady({ id: 'review', name: 'Mistake review', queue: items,
-        desc: items.length + ' past mistakes that are due. Typed, untimed feel (10 minutes max).',
+      var sp = src && findPreset(src);
+      openReady({ id: 'review', reviewId: id, name: 'Mistake review' + (sp ? ': ' + sp.name : ''), queue: items, slash: items.some(function (q) { return q.kind === 'frac'; }),
+        desc: items.length + ' past mistakes that are due' + (sp ? ' from ' + sp.name : ', from every level') + '. Typed, untimed feel (10 minutes max).',
         settings: QM.mergeSettings({ ops: {}, mode: 'count', count: items.length, seconds: 600, autoAdvance: false, feedback: true }) });
       return;
     }
+    if (id === 'mixrev') return openReady(mixedReviewPreset(QM.PRESETS.filter(function (x) { return x.group === 'topics'; })));
     var p = findPreset(id);
     if (p) openReady(p);
   }
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest('[data-drill],[data-del],[data-start],[data-view],[data-opt],[data-diff],#go,#back,#again,#skip,#quit,#save-preset');
+    var t = e.target.closest('[data-drill],[data-learn],[data-compare],[data-fact],[data-tk],[data-del],[data-start],[data-view],[data-opt],[data-diff],#go,#back,#again,#skip,#quit,#save-preset,#learn-next');
     if (!t) return;
+    if (t.id === 'learn-next') return learnNext();
     if (t.dataset.drill) return startDrill(t.dataset.drill);
+    if (t.dataset.learn) return startLearn(t.dataset.learn);
+    if (t.dataset.compare) return startCompare(t.dataset.compare);
+    if (t.dataset.fact) return startFact(t.dataset.fact);
+    if (t.dataset.tk) { var el = document.getElementById(t.dataset.tk); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (t.dataset.del) {
       e.stopPropagation();
       T.customPresets = T.customPresets.filter(function (p) { return p.id !== t.dataset.del; });
@@ -459,7 +709,7 @@
     }
     if (t.dataset.start) return startById(t.dataset.start);
     if (t.dataset.view) { e.preventDefault(); return show(t.dataset.view); }
-    if (t.dataset.opt != null && run) { var o = run.q.options[+t.dataset.opt]; return answer(o, o === run.q.answer); }
+    if (t.dataset.opt != null && run && !run.waiting) { var o = run.q.options[+t.dataset.opt]; return answer(o, o === run.q.answer); }
     if (t.dataset.diff) {
       var d = QM.DIFFICULTY[t.dataset.diff], f = $('#custom-form');
       Object.keys(d).forEach(function (k) { if (f.elements[k]) f.elements[k].value = d[k]; });
@@ -467,7 +717,7 @@
     }
     if (t.id === 'go' && pending) return startRun(pending);
     if (t.id === 'back') return show('home');
-    if (t.id === 'again' && pending) return pending.id === 'review' ? startById('review') : openReady(pending);
+    if (t.id === 'again' && pending) return pending.id === 'review' ? startById(pending.reviewId || 'review') : pending.learn ? startRun(pending) : openReady(pending);
     if (t.id === 'skip' && run) return answer('', false, true);
     if (t.id === 'quit') return quit();
     if (t.id === 'save-preset') {
@@ -505,7 +755,7 @@
   // Built in HTML so it follows the app's style; the phone keyboard never opens. The choice is
   // kept per device outside the qm.* keys, like the theme, so it is not synced or exported.
   function kpPref() { try { return localStorage.getItem('quickmath.keypad') || 'app'; } catch (e) { return 'app'; } }
-  function kpActive(q) { return touch && kpPref() === 'app' && !!run && run.s.answer !== 'mc' && q.kind !== 'text'; }
+  function kpActive(q) { return touch && kpPref() === 'app' && !!run && !isMC(q) && q.kind !== 'text'; }
   function showKeypad(on) {
     var pad = $('#keypad');
     pad.hidden = !on;
@@ -580,8 +830,9 @@
   document.addEventListener('keydown', function (e) {
     if (current === 'run' && run) {
       if (e.key === 'Escape') { e.preventDefault(); return quit(); }
+      if (run.waiting) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); learnNext(); } return; }
       if (run.s.allowSkip && e.key === 'Tab') { e.preventDefault(); return answer('', false, true); }
-      if (run.s.answer === 'mc') {
+      if (isMC(run.q)) {
         var i = parseInt(e.key, 10) - 1;
         if (i >= 0 && i < run.q.options.length) { e.preventDefault(); var o = run.q.options[i]; answer(o, o === run.q.answer); }
         return;

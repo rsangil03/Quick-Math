@@ -35,18 +35,43 @@
   // ---------- generators by operation ----------
   var G = {};
 
+  // ---------- carries ----------
+  // Carries and borrows are what make mental arithmetic slow and error-prone (Imbo et al.), so difficulty
+  // is set by how many a question needs: s.carryMin / s.carryMax (null = any) for +, − and ×.
+  function addCarries(a, b) { var c = 0, k = 0; while (a > 0 || b > 0) { var x = a % 10 + b % 10 + k; k = x >= 10 ? 1 : 0; c += k; a = Math.floor(a / 10); b = Math.floor(b / 10); } return c; }
+  function subBorrows(a, b) { var c = 0, k = 0; while (a > 0 || b > 0) { var x = a % 10 - b % 10 - k; k = x < 0 ? 1 : 0; c += k; a = Math.floor(a / 10); b = Math.floor(b / 10); } return c; }
+  function mulCarries(a, b) {
+    var c = 0, parts = [], ad = String(a).split('').reverse().map(Number);
+    String(b).split('').reverse().forEach(function (d, i) {
+      var k = 0;
+      ad.forEach(function (x, j) { var p = x * +d + k; k = Math.floor(p / 10); if (k && j < ad.length - 1) c++; });
+      parts.push(a * +d * Math.pow(10, i));
+    });
+    for (var i = 1, sum = parts[0]; i < parts.length; i++) { c += addCarries(sum, parts[i]); sum += parts[i]; }
+    return c;
+  }
+  QM.carries = { add: addCarries, sub: subBorrows, mul: mulCarries };
+  function carryOk(s, n) { return (s.carryMin == null || n >= s.carryMin) && (s.carryMax == null || n <= s.carryMax); }
+  function carryTag(n, word) { return n === 0 ? 'no ' + word : n === 1 ? '1 ' + word : '2+ ' + (word === 'carry' ? 'carries' : word + 's'); }
+  // draw until the carry count fits the setting; ranges that can't fit it fall back to any count
+  function withCarries(s, draw, count) {
+    var t = 0, x;
+    do { x = draw(); t++; } while (t < 300 && !carryOk(s, count(x)));
+    return x;
+  }
+
   G.add = function (s) {
-    var a = R(s.addMin, s.addMax), b = R(s.addMin, s.addMax);
-    return numQ(a + ' + ' + b, a + b, 'Addition', 'add');
+    var x = withCarries(s, function () { return [R(s.addMin, s.addMax), R(s.addMin, s.addMax)]; }, function (x) { return addCarries(x[0], x[1]); });
+    return numQ(x[0] + ' + ' + x[1], x[0] + x[1], 'Addition · ' + carryTag(addCarries(x[0], x[1]), 'carry'), 'add');
   };
   G.sub = function (s) {
-    var a = R(s.addMin, s.addMax), b = R(s.addMin, s.addMax);
-    return numQ((a + b) + ' − ' + a, b, 'Subtraction', 'sub');
+    var x = withCarries(s, function () { return [R(s.addMin, s.addMax), R(s.addMin, s.addMax)]; }, function (x) { return subBorrows(x[0] + x[1], x[0]); });
+    return numQ((x[0] + x[1]) + ' − ' + x[0], x[1], 'Subtraction · ' + carryTag(subBorrows(x[0] + x[1], x[0]), 'borrow'), 'sub');
   };
   G.mul = function (s) {
-    var a = R(s.mulAMin, s.mulAMax), b = R(s.mulBMin, s.mulBMax);
-    var d = [digits(a), digits(b)].sort();
-    return numQ(a + ' × ' + b, a * b, 'Multiplication ' + d[0] + 'd × ' + d[1] + 'd', 'mul');
+    var x = withCarries(s, function () { return [R(s.mulAMin, s.mulAMax), R(s.mulBMin, s.mulBMax)]; }, function (x) { return mulCarries(Math.max(x[0], x[1]), Math.min(x[0], x[1])); });
+    var a = x[0], b = x[1], d = [digits(a), digits(b)].sort();
+    return numQ(a + ' × ' + b, a * b, 'Multiplication ' + d[0] + 'd × ' + d[1] + 'd · ' + carryTag(mulCarries(Math.max(a, b), Math.min(a, b)), 'carry'), 'mul');
   };
   G.div = function (s) {
     var a = Math.max(2, R(s.mulAMin, s.mulAMax)), b = R(s.mulBMin, s.mulBMax);
