@@ -19,19 +19,19 @@
   QM.PRESETS = [
     // ---- practice levels ----
     { id: 'lvl1', group: 'levels', name: 'Level 1 · Foundations', bar: 45,
-      desc: 'Add and subtract 2–50 with at most one carry or borrow, times tables to 12 × 12 and the matching divisions. Two minutes, typed.',
+      desc: 'Addition and subtraction: 2–50, at most one carry or borrow. Multiplication: times tables to 12 × 12. Division: the matching divisions. Two minutes, typed.',
       settings: S({ ops: { add: 1, sub: 1, mul: 1, div: 1 }, addMax: 50, mulBMax: 12, carryMax: 1, review: true }) },
     { id: 'zetamac', group: 'levels', name: 'Level 2 · Zetamac classic', bar: 60,
-      desc: 'The usual free benchmark: add and subtract 2–100, 2–12 × 2–100 and the matching divisions. Carries are not limited. Two minutes, typed.',
+      desc: 'The usual free benchmark. Addition and subtraction: 2–100, any carries. Multiplication: 2–12 × 2–100. Division: the matching divisions. Two minutes, typed.',
       settings: S({ ops: { add: 1, sub: 1, mul: 1, div: 1 } }) },
     { id: 'lvl3', group: 'levels', name: 'Level 3 · Advanced', bar: 35,
-      desc: 'Add and subtract up to 3 digits, 11–30 × 11–99, division by 11–30, and decimals. Every sum, difference and product has 1 or 2 carries or borrows. Two minutes, typed.',
+      desc: 'Addition and subtraction: up to 3 digits, 1 or 2 carries or borrows. Multiplication: 11–30 × 11–99, 1 or 2 carries. Division: by 11–30. Plus decimals. Two minutes, typed.',
       settings: S({ ops: { add: 1, sub: 1, mul: 1, div: 1, dec: 1 }, addMin: 10, addMax: 999, mulAMin: 11, mulAMax: 30, mulBMin: 11, mulBMax: 99, carryMin: 1, carryMax: 2, review: true }) },
     { id: 'lvl4', group: 'levels', name: 'Level 4 · Expert mix', bar: 30,
-      desc: 'Everything mixed: up to 3-digit add and subtract, 6–30 × 11–99, division, decimals, fractions, percentages and missing operands. Sums, differences and products have 2 or more carries or borrows. Three minutes, typed. Fractions can be typed as 5/12.',
+      desc: 'Addition and subtraction: up to 3 digits, 2 or more carries or borrows. Multiplication: 6–30 × 11–99, 2 or more carries. Plus division, decimals, fractions, percentages and missing operands. Three minutes, typed. Fractions can be typed as 5/12.',
       settings: S({ seconds: 180, ops: { add: 1, sub: 1, mul: 1, div: 1, dec: 1, frac: 1, pct: 1, miss: 1 }, addMin: 10, addMax: 999, mulAMin: 6, mulAMax: 30, mulBMin: 11, mulBMax: 99, carryMin: 2, review: true }) },
     { id: 'lvl5', group: 'levels', name: 'Level 5 · Elite', bar: 26,
-      desc: 'Harder than the firm tests: 3–4-digit add and subtract and 11–99 × 11–99, all with 3 or more carries or borrows, division by 2-digit numbers, and everything from Level 4. +1 / −1 penalty. Three minutes, typed. Target is a guess.',
+      desc: 'Harder than the firm tests. Addition and subtraction: 3–4 digits, 3 or more carries or borrows. Multiplication: 11–99 × 11–99, 3 or more carries. Division by 2-digit numbers, and everything from Level 4. +1 / −1 penalty. Three minutes, typed. Target is a guess.',
       settings: S({ seconds: 180, penalty: true, ops: { add: 2, sub: 2, mul: 2, div: 2, dec: 2, frac: 1, pct: 1, miss: 1 }, addMin: 100, addMax: 9999, mulAMin: 11, mulAMax: 99, mulBMin: 11, mulBMax: 99, carryMin: 3, review: true }) },
 
     // ---- topic levels: one area at a time, two to five minutes ----
