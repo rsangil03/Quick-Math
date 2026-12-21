@@ -24,7 +24,7 @@
 
   var KEY = 'qm.progress.v1';
   var VERSION = 1;
-  var BUILD = '2026-12-21.5';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
+  var BUILD = '2026-12-21.6';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
   var MAX_SESSIONS = 3000;          // history cap
   var KEEP_QUESTIONS_FOR = 100;      // keep per-question detail only for the latest N runs (storage size)
 
