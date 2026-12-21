@@ -21,6 +21,8 @@
       if (d && d.version === 1) {
         d.mistakes = d.mistakes || []; d.customPresets = d.customPresets || [];
         d.tricks = d.tricks || {};
+        // the old "Add & subtract" topic was split in two
+        d.mistakes.forEach(function (m) { if (m.src === 'tp-addsub') m.src = /^Subtraction/.test(m.q && m.q.tag || '') ? 'tp-sub' : 'tp-add'; });
         return d;
       }
     } catch (e) { /* storage blocked or corrupt */ }
@@ -145,7 +147,7 @@
     for (var i = 0; i < levels.length; i++) if (levelStreak(levels[i].id) < 3) return levels[i];
     return levels[levels.length - 1];
   }
-  var TOPIC_OF = [[/^Addition|^Subtraction/, 'tp-addsub'], [/^Multiplication/, 'tp-mul'], [/^Division/, 'tp-div'], [/^Decimal/, 'tp-dec'],
+  var TOPIC_OF = [[/^Addition/, 'tp-add'], [/^Subtraction/, 'tp-sub'], [/^Multiplication/, 'tp-mul'], [/^Division/, 'tp-div'], [/^Decimal/, 'tp-dec'],
     [/^Fraction/, 'tp-frac'], [/percent|^Percent/i, 'tp-pct'], [/^Missing/, 'tp-miss'], [/^Sequence|^Letters/, 'tp-seq']];
   function topicForTag(tag) { for (var i = 0; i < TOPIC_OF.length; i++) if (TOPIC_OF[i][0].test(tag)) return TOPIC_OF[i][1]; return null; }
   // weakest question type in the last 10 runs of one level
@@ -190,7 +192,7 @@
     return html + '</section>';
   }
   // topic to practise when there is not enough data yet: the lowest-ranked topic among the level's question types
-  var OP_TOPIC = { add: 'tp-addsub', sub: 'tp-addsub', mul: 'tp-mul', div: 'tp-div', dec: 'tp-dec', frac: 'tp-frac', pct: 'tp-pct', miss: 'tp-miss' };
+  var OP_TOPIC = { add: 'tp-add', sub: 'tp-sub', mul: 'tp-mul', div: 'tp-div', dec: 'tp-dec', frac: 'tp-frac', pct: 'tp-pct', miss: 'tp-miss' };
   function defaultTopic(lv) {
     var ids = [];
     Object.keys(lv.settings.ops).forEach(function (k) { if (lv.settings.ops[k] > 0 && OP_TOPIC[k] && ids.indexOf(OP_TOPIC[k]) < 0) ids.push(OP_TOPIC[k]); });
@@ -596,7 +598,7 @@
     var p = findPreset(id), g = p && p.group;
     if (g === 'levels') return 'Levels';
     if (g === 'firms') return 'Firm tests';
-    if (g === 'topics') return 'Topics';
+    if (g === 'topics' || id === 'tp-addsub') return 'Topics';
     if (g === 'mine' || /^c_/.test(id)) return 'My presets';
     return 'Drills and review';
   }
