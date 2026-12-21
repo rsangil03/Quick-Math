@@ -4,7 +4,7 @@ Collected 21 December 2026 for Quick Math Training. Spanish version: [Claude Doc
 
 The research backs no single magic trick. What makes people faster is having basic facts in memory,
 picking the strategy that fits the numbers, avoiding carries that overload working memory, and
-practising in a spaced, interleaved way.
+practising in a spaced, interleaved way. The training plan below turns this into a daily routine.
 
 ## What makes a fast calculator
 
@@ -78,6 +78,92 @@ exactly what carries use ([2017 review](https://pmc.ncbi.nlm.nih.gov/articles/PM
 - **General brain training.** None of the studies reviewed shows that training working memory in the
   abstract speeds up calculation; what improves is the specific task practised.
 
+## Training plan: how to improve and practise
+
+This plan turns the findings above into a routine. Each step names the finding it rests on; where a
+step is my own judgement rather than a study, it says so.
+
+### 1. Measure where you start
+
+Take the firm test you are aiming for once (for example *Optiver 80 in 8* or *Level 2 · Zetamac
+classic*) and note the score, accuracy and which topics you missed. Repeat it every week; everything
+else in between is training, not testing. Judge progress on the median of your last three runs, not
+on a single good one (the app's ranks already do this).
+
+### 2. Build the fact base first (weeks 1–2)
+
+Retrieval beats calculation, and the gap is largest on big problems (Campbell & Xue). Before speed
+work, make these instant (under about 1 second each):
+
+| Set | Range |
+|---|---|
+| Multiplication tables | to 12 × 12 solid, then 13–20 × 2–9 |
+| Squares | 1² to 30² |
+| Fractions as decimals and percentages | 1/2 to 1/12, plus 1/16, 1/20, 1/25 |
+| Powers of 2 | 2¹ to 2¹² |
+| Complements | pairs to 100 and to 1000 |
+
+Practise the reverse forms too (56 ÷ 7, 7 × _ = 56, √361): memory does not transfer from × to ÷ or
+to missing operands (Rickard & Bourne). Use a large, shuffled set rather than a few facts at a time:
+small sets feel faster in training but are remembered worse days later (Psychonomic Bulletin &
+Review 2008).
+
+### 3. Learn each trick in three steps
+
+Rules transfer to new problems; rote answers don't (Delazer 2005). For each trick on the Tricks page:
+
+1. **Understand.** Work 5–10 problems untimed, saying the steps out loud.
+2. **Contrast.** Solve a few problems two ways and decide which is faster for those numbers
+   (count up for 903 − 886, subtract directly for 502 − 18). Comparing methods side by side builds
+   the habit of choosing (Star & Rittle-Johnson).
+3. **Speed up.** Only then run the timed drill for that topic. Move on when accuracy stays at
+   90 % or more.
+
+One or two new tricks a week is enough; more than that crowds the timed practice.
+
+### 4. Daily session (20–30 minutes, 5–6 days a week)
+
+| Block | Time | What | Why |
+|---|---|---|---|
+| Warm-up | 3 min | Review past mistakes that are due (Home screen) | Spaced retrieval of your own weak items |
+| Technique | 8–10 min | One topic preset on your weakest area, or the trick of the week | Targeted practice on what is slow |
+| Mixed run | 5–10 min | A level preset or firm test, all topics mixed | Interleaving: 61 % vs 38 % a month later (Rohrer 2020) |
+| Review | 2–3 min | Read the results screen; label each error | Know which kind of error to fix |
+
+Short daily sessions are better than one long weekly one. If you can only practise once a week or
+less, do part of it untimed: in the 2023 spacing study, timed practice helped only when sessions
+were a day or two apart.
+
+### 5. Label your errors
+
+Most errors happen at carries and borrows (Imbo et al.). After each run, sort mistakes into four
+kinds, and fix each with a different tool. The labels are my own suggestion, not from a study.
+
+| Kind | Example | Fix |
+|---|---|---|
+| Fact | 7 × 8 = 54 | Add to the fact set in step 2 |
+| Carry | 68 + 57 = 115 | Switch strategy: round and compensate, or left to right |
+| Strategy | Counting up on 502 − 18 | Redo it the other way; add to "two ways" practice |
+| Misread | Answered 6 × 9 for 6 × 8 | Slow the first glance; it is attention, not maths |
+
+### 6. Raise the difficulty at the right moment
+
+Accuracy first: in timed tests a wrong answer usually costs more than the time saved, and on −1
+penalty tests a blind guess loses points. Move up a level once you are above the target on three
+runs in a row with 90 %+ accuracy. Raise difficulty by adding carries and larger numbers, not only
+more digits, because carries are what make problems hard.
+
+### 7. The last week before a test
+
+- Take the exact firm format every other day so the timing and answer style are familiar.
+- Keep the daily mixed run; drop new tricks.
+- Sleep normally the night before; cramming facts the day before adds little.
+- When you notice a fast heartbeat, tell yourself the arousal can help you perform. In a small study
+  (28 students), reading that message before a practice GRE raised maths scores on the practice test
+  and on the real GRE one to three months later; verbal scores did not change
+  ([Jamieson et al., 2010](https://ehplab.squarespace.com/s/Jamieson2010GRE.pdf)). The app's exam tip
+  uses this idea.
+
 ## What to change in Quick Math Training
 
 The Tricks page already covers almost every supported trick; what is missing is how they are practised.
@@ -112,4 +198,5 @@ and the Tricks page.
 - [Distributed Practice and Time Pressure Interact, J. Numerical Cognition 2023](https://jnc.psychopen.eu/index.php/jnc/article/view/7721)
 - [Review on anxiety, time pressure and strategies, PMC](https://pmc.ncbi.nlm.nih.gov/articles/PMC5585192)
 - [Mental abacus training, J. Neuroscience 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6697396)
+- [Jamieson et al., Turning the knots in your stomach into bows, 2010](https://ehplab.squarespace.com/s/Jamieson2010GRE.pdf)
 - [Article on Vedic mathematics, Dartmouth Undergraduate Journal of Science](https://sites.dartmouth.edu/dujs/?p=10000)
