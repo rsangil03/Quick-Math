@@ -37,10 +37,11 @@
     return q;
   }
 
-  // ---------- add & subtract ----------
+  // ---------- addition ----------
   var T = {};
+  function nearRound(n) { var r = n % 100; return r <= 3 || r >= 97; }
   T.ltr = function () {
-    var a = R(234, 789), b = R(156, 689);
+    var a, b; do { a = R(234, 789); b = R(156, 689); } while (nearRound(a) || nearRound(b) || a % 10 >= 8 || b % 10 >= 8);
     var h = Math.floor(a / 100) * 100 + Math.floor(b / 100) * 100;
     var t = (Math.floor(a / 10) % 10) * 10 + (Math.floor(b / 10) % 10) * 10;
     var u = a % 10 + b % 10;
@@ -50,12 +51,28 @@
       'Units: ' + a % 10 + ' + ' + b % 10 + ' = ' + u + '  →  ' + (h + t + u)]);
   };
   T.roundc = function () {
-    var off = R(1, 4), round, a, b;
-    if (Math.random() < 0.5) {
-      round = 100 * R(2, 6); b = round - off; a = R(121, 689);
-      return num(b + ' + ' + a, a + b, [b + ' = ' + round + ' − ' + off, round + ' + ' + a + ' = ' + (round + a), (round + a) + ' − ' + off + ' = ' + (a + b)]);
-    }
-    round = 100 * R(1, 3); b = round - off; a = R(round + 120, 980);
+    var off = R(1, 4), round = 100 * R(2, 6), b = round - off, a; do { a = R(121, 689); } while (nearRound(a));
+    return num(b + ' + ' + a, a + b, [b + ' = ' + round + ' − ' + off, round + ' + ' + a + ' = ' + (round + a), (round + a) + ' − ' + off + ' = ' + (a + b)]);
+  };
+  // move a few units from one number to the other so one becomes round (no carry left)
+  T.give = function () {
+    var a = 10 * R(2, 8) + R(7, 9), b, k = 10 - a % 10;
+    do { b = R(23, 89); } while (b % 10 < k + 1 || b % 10 >= 7);
+    return num(a + ' + ' + b, a + b, ['Move ' + k + ' from ' + b + ' to ' + a + ': ' + (a + k) + ' + ' + (b - k), '= ' + (a + b)]);
+  };
+
+  // ---------- subtraction ----------
+  // jump: keep the first number whole and take away hundreds, tens, units in turn (fewer errors than splitting both numbers)
+  T.jump = function () {
+    var a, b; do { a = R(412, 987); b = R(123, a - 100); } while (nearRound(a) || nearRound(b) || a - b < 80 || a % 10 >= b % 10);
+    var bh = Math.floor(b / 100) * 100, bt = (Math.floor(b / 10) % 10) * 10, bu = b % 10;
+    return num(a + ' − ' + b, a - b, [
+      a + ' − ' + bh + ' = ' + (a - bh),
+      (a - bh) + ' − ' + bt + ' = ' + (a - bh - bt),
+      (a - bh - bt) + ' − ' + bu + ' = ' + (a - b) + '  (cross the ten in your head: ' + (a - bh - bt) + ' → ' + (Math.floor((a - bh - bt) / 10) * 10) + ' → ' + (a - b) + ')']);
+  };
+  T.roundsub = function () {
+    var off = R(1, 4), round = 100 * R(1, 4), b = round - off, a; do { a = R(round + 120, 980); } while (nearRound(a));
     return num(a + ' − ' + b, a - b, [b + ' = ' + round + ' − ' + off, a + ' − ' + round + ' = ' + (a - round), 'You took away ' + off + ' too many, so add it back: ' + (a - round) + ' + ' + off + ' = ' + (a - b)]);
   };
   T.countup = function () {
@@ -265,13 +282,18 @@
   // ---------- sections ----------
   // drill: key of the app's 2-minute speed drills (app.js DRILLS)
   QM.TRICK_SECTIONS = [
-    { id: 'add', title: 'Add & subtract', drill: 'add', tricks: [
-      { id: 'ltr', name: 'Work left to right', when: 'Any 2–3 digit sum. Big parts first, as you say the number.', ex: '478 + 365 → 700 → 830 → 843' },
+    { id: 'add', title: 'Add', drill: 'add', tricks: [
+      { id: 'ltr', name: 'Work left to right', when: 'Any 2–3 digit sum. Big parts first, as you say the number, and fold each carry in as you go.', ex: '478 + 365 → 700 → 830 → 843' },
       { id: 'roundc', name: 'Round and compensate', when: 'One number is just below a round one (398, 197).', ex: '398 + 247 = 400 + 247 − 2 = 645' },
-      { id: 'countup', name: 'Count up', when: 'Subtracting numbers that are close together.', ex: '903 − 886: 886 → 890 → 900 → 903 = 4 + 10 + 3 = 17' },
-      { id: 'complement', name: 'Complements to 100 and 1000', when: 'Subtracting from 100 or 1000 (change, missing amounts).', ex: '1000 − 374: 3→6, 7→2, 4→6 = 626' },
-      { id: 'shift', name: 'Same change on both sides', when: 'The number you subtract ends in 7, 8 or 9.', ex: '83 − 47 = 86 − 50 = 36' }],
-      compare: ['ltr', 'roundc', 'countup', 'complement'] },
+      { id: 'give', name: 'Give and take', when: 'One number ends in 7, 8 or 9: move the few units it needs from the other number.', ex: '68 + 57 = 70 + 55 = 125' }],
+      compare: ['ltr', 'roundc', 'give'] },
+    { id: 'sub', title: 'Subtract', drill: 'sub', tricks: [
+      { id: 'jump', name: 'Subtract in jumps', when: 'The default. Keep the first number whole and take away hundreds, then tens, then units. Splitting both numbers into columns leads to the smaller-from-larger mistake.', ex: '784 − 368 → 484 → 424 → 416' },
+      { id: 'roundsub', name: 'Round and compensate', when: 'The number you take away is just below a round one (297, 198).', ex: '523 − 297 = 523 − 300 + 3 = 226' },
+      { id: 'countup', name: 'Count up', when: 'The two numbers are close together: add on from the smaller.', ex: '903 − 886: 886 → 890 → 900 → 903 = 4 + 10 + 3 = 17' },
+      { id: 'shift', name: 'Same change on both sides', when: 'The number you take away ends in 7, 8 or 9: add the same to both.', ex: '83 − 47 = 86 − 50 = 36' },
+      { id: 'complement', name: 'Complements to 100 and 1000', when: 'Subtracting from 100 or 1000 (change, missing amounts).', ex: '1000 − 374: 3→6, 7→2, 4→6 = 626' }],
+      compare: ['jump', 'roundsub', 'countup', 'complement'] },
     { id: 'mul', title: 'Multiply', drill: 'mul2', tricks: [
       { id: 'split1', name: 'Split a factor', when: 'Two digits × one digit: tens and units separately.', ex: '37 × 6 = 180 + 42 = 222' },
       { id: 'split2', name: 'Split the smaller 2-digit factor', when: 'Two digits × two digits with no shortcut.', ex: '47 × 23 = 940 + 141 = 1081' },

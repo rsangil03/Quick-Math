@@ -21,6 +21,11 @@
       if (d && d.version === 1) {
         d.mistakes = d.mistakes || []; d.customPresets = d.customPresets || [];
         d.tricks = d.tricks || {};
+        // Tricks "Add & subtract" became Addition and Subtraction: both keep the old section's results
+        if (!d.tricks.splitSub) {
+          ['compare', 'speed'].forEach(function (k) { var o = d.tricks[k]; if (o && o.add && !o.sub) o.sub = JSON.parse(JSON.stringify(o.add)); });
+          d.tricks.splitSub = 1;
+        }
         // the old "Add & subtract" topic was split in two
         d.mistakes.forEach(function (m) { if (m.src === 'tp-addsub') m.src = /^Subtraction/.test(m.q && m.q.tag || '') ? 'tp-sub' : 'tp-add'; });
         return d;
@@ -618,7 +623,8 @@
   // ---------- events ----------
   // focused 2-minute drills launched from the Tricks page (practice only, not ranked)
   var DRILLS = {
-    add: { name: 'Drill: 3-digit add & subtract', s: { ops: { add: 1, sub: 1 }, addMin: 100, addMax: 999 } },
+    add: { name: 'Drill: 3-digit addition', s: { ops: { add: 1 }, addMin: 100, addMax: 999 } },
+    sub: { name: 'Drill: 3-digit subtraction', s: { ops: { sub: 1 }, addMin: 100, addMax: 999 } },
     mul2: { name: 'Drill: 2-digit multiplication', s: { ops: { mul: 1 }, mulAMin: 11, mulAMax: 99, mulBMin: 11, mulBMax: 99 } },
     div: { name: 'Drill: division', s: { ops: { div: 1 }, mulAMin: 3, mulAMax: 25, mulBMin: 11, mulBMax: 99 } },
     dec: { name: 'Drill: decimals', s: { ops: { dec: 1 } } },
@@ -638,7 +644,7 @@
   }
 
   // ---------- Tricks: learn untimed, choose the method, then speed ----------
-  var DRILL_SEC = { add: 'add', mul2: 'mul', div: 'div', dec: 'dec', frac: 'frac', pct: 'pct', mc: 'check', seq: 'seq', seqhard: 'seq', seqlet: 'seq', mixed: 'mixed' };
+  var DRILL_SEC = { add: 'add', sub: 'sub', mul2: 'mul', div: 'div', dec: 'dec', frac: 'frac', pct: 'pct', mc: 'check', seq: 'seq', seqhard: 'seq', seqlet: 'seq', mixed: 'mixed' };
   var LEARN_N = 8, LEARNED_AT = 6;
   function tk() { T.tricks = T.tricks || {}; ['learn', 'compare', 'speed', 'facts'].forEach(function (k) { T.tricks[k] = T.tricks[k] || {}; }); return T.tricks; }
   function learnSettings() { return QM.mergeSettings({ ops: {}, mode: 'count', count: LEARN_N, seconds: 3600, feedback: true, learn: true }); }

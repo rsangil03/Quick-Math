@@ -35,6 +35,28 @@ The supported tricks are the ones that cut carries or digits held in mind, used 
 | Truncate when estimating | Multiple choice and size checks | Rounding down was faster (3.9 s vs 6.3 s) and more accurate than rounding up | Direct ([estimation study, children and adults](https://pmc.ncbi.nlm.nih.gov/articles/PMC5067409)) | Partly ("Size check") |
 | Memorise squares, fraction–decimal pairs, tables to 20 | Always | Turns computation into retrieval, as expert calculators do | Direct (Campbell & Xue; 2017 review) | Yes, as reference tables |
 
+### Addition and subtraction as separate sections (Dec 2026)
+
+The Tricks page now has separate Add and Subtract sections, matching the separate Addition and
+Subtraction topics in Train.
+
+- **Subtract in jumps is the default.** Keep the first number whole and take away hundreds, tens and
+  units in turn (784 − 368 → 484 → 424 → 416). The alternative, splitting both numbers into columns, is
+  called error-prone for subtraction because it invites the smaller-from-larger mistake (52 − 18 = 46).
+  Jump was also the strategy most people used on their own: 60% of first attempts in a study of 147 pupils
+  ([Hickendorff 2022](https://scholarlypublications.universiteitleiden.nl/access/item%3A3514995/view)).
+- **Compensation for subtraction** (523 − 297 = 523 − 300 + 3). In the same study it was the fastest correct
+  method for 19–39% of the problems suited to it, but people chose it on their own only 1–4% of the time.
+  It is worth learning on purpose.
+- **Count up** for close numbers and **direct subtraction** for distant ones (see the table above). Borrow
+  problems are the slow, error-prone ones: 82% vs 91% correct and about twice as slow in
+  [Caviola et al. 2018](https://pmc.ncbi.nlm.nih.gov/articles/PMC6057409). Each of these strategies avoids
+  a written-style borrow.
+- **Addition** keeps left to right and round and compensate, and adds give and take (68 + 57 = 70 + 55).
+  Give and take is the addition form of compensation, so it removes the carry rather than holding it.
+
+Each section has its own Which way? and speed drill, so subtraction can be practised alone.
+
 The practical rule is to choose between two or three strategies based on the numbers, not to apply
 the same one every time. In the subtraction study, people who switched by problem were fastest and
 most accurate.
@@ -186,6 +208,8 @@ and the Tricks page.
 ## Sources
 
 - [Campbell & Xue, Cognitive arithmetic across cultures (APA Monitor summary)](https://www.apa.org/monitor/julaug01/memory)
+- [Hickendorff 2022, Flexibility and adaptivity in arithmetic strategy use, J. Numerical Cognition](https://scholarlypublications.universiteitleiden.nl/access/item%3A3514995/view)
+- [Caviola et al. 2018, Children's strategy choices on complex subtraction problems, Frontiers in Psychology](https://pmc.ncbi.nlm.nih.gov/articles/PMC6057409)
 - [Adults' Use of Subtraction by Addition and its Association With Executive Functions, J. Numerical Cognition](https://jnc.psychopen.eu/index.php/jnc/article/view/7271)
 - [Imbo, Vandierendonck & Vergauwe, The role of working memory in carrying and borrowing](https://core.ac.uk/download/55753956.pdf)
 - [Dazzled by the Mystery of Mentalism, Frontiers in Human Neuroscience 2017](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5449434/)
