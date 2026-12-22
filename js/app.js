@@ -103,7 +103,12 @@
 
   // ---------- views ----------
   var current = 'home';
+  // Back and Quit return to the page a run was started from (with its scroll position)
+  var PAGES = { home: 'Train', custom: 'Custom', progress: 'Progress', tricks: 'Tricks' }, lastPage = 'home', pageScroll = {};
+  function goBack() { var y = pageScroll[lastPage] || 0; show(lastPage); window.scrollTo(0, y); }
   function show(view) {
+    if (PAGES[current] && view !== current) pageScroll[current] = window.scrollY;
+    if (PAGES[view]) lastPage = view;
     current = view;
     $$('.view').forEach(function (v) { v.hidden = v.id !== 'view-' + view; });
     $$('.nav button').forEach(function (b) { b.classList.toggle('active', b.dataset.view === view); });
@@ -497,7 +502,7 @@
   function quit() {
     if (!run) return;
     clearInterval(run.timer); run = null; saveT();
-    show('home');
+    goBack();
   }
   function finish() {
     if (!run || run.done) return;
@@ -566,7 +571,7 @@
       html += '<h3>Slowest right answers</h3>' + (r.slowAdded ? '<p class="sub">The ' + (r.slowAdded === 1 ? 'slowest one comes' : r.slowAdded + ' slowest come') + ' back in later runs of this test until you answer ' + (r.slowAdded === 1 ? 'it' : 'them') + ' quickly.</p>' : '') + '<table class="tbl"><tr><th>Question</th><th>Answer</th><th>Time</th><th>Type</th></tr>' +
         slow.map(function (x) { return '<tr><td>' + esc(x.prompt) + '</td><td>' + esc(x.answer) + '</td><td>' + (x.ms / 1000).toFixed(1) + ' s</td><td>' + esc(x.tag) + '</td></tr>'; }).join('') + '</table>';
     }
-    html += '<div class="actions"><button class="primary" id="again">Again (Enter)</button><button data-view="home">Home</button><button data-view="progress">Progress</button><button data-view="tricks">Tricks</button></div></div>';
+    html += '<div class="actions"><button class="primary" id="again">Again (Enter)</button>' + (lastPage !== 'home' ? '<button id="back">Back to ' + PAGES[lastPage] + '</button>' : '') + '<button data-view="home">Home</button><button data-view="progress">Progress</button><button data-view="tricks">Tricks</button></div></div>';
     $('#view-results').innerHTML = html;
     pending = r.p;
     resultsAt = Date.now();
@@ -794,7 +799,7 @@
       return;
     }
     if (t.id === 'go' && pending) return startRun(pending);
-    if (t.id === 'back') return show('home');
+    if (t.id === 'back') return goBack();
     if (t.id === 'again' && pending) return pending.id === 'review' ? startById(pending.reviewId || 'review') : pending.learn ? startRun(pending) : openReady(pending);
     if (t.id === 'skip' && run) return answer('', false, true);
     if (t.id === 'quit') return quit();
@@ -938,7 +943,7 @@
       var btn = $(current === 'ready' ? '#go' : '#again');
       if (btn) btn.click();
     }
-    if (e.key === 'Escape' && current === 'ready') show('home');
+    if (e.key === 'Escape' && current === 'ready') goBack();
   });
 
   // first paint
