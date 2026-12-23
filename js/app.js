@@ -90,6 +90,12 @@
   }
   var CARRY_OPTS = [['any', 'Any number', null, null], ['0', 'None', 0, 0], ['le1', 'At most 1', null, 1], ['1-2', '1 or 2', 1, 2], ['ge2', '2 or more', 2, null], ['ge3', '3 or more', 3, null]];
   function carryKey(s) { var k = CARRY_OPTS.filter(function (o) { return o[2] === (s.carryMin == null ? null : s.carryMin) && o[3] === (s.carryMax == null ? null : s.carryMax); })[0]; return k ? k[0] : 'any'; }
+  // the progress module needs every test's rank table
+  if (P && P.defineTests) {
+    var defs = {};
+    QM.PRESETS.forEach(function (p) { if (p.ranks) defs[p.id] = { label: p.name, scoring: p.settings.penalty ? 'net' : 'correct', durationSec: p.settings.seconds, ranks: p.ranks }; });
+    P.defineTests(defs);
+  }
   function scoringOf(s) { return s.penalty ? 'net' : 'correct'; }
   function describe(s) {
     var ops = Object.keys(s.ops).filter(function (k) { return s.ops[k] > 0; }).map(function (k) { return QM.OPS[k].split(' (')[0].toLowerCase(); });
@@ -104,7 +110,7 @@
   // ---------- views ----------
   var current = 'home';
   // Back and Quit return to the page a run was started from (with its scroll position)
-  var PAGES = { home: 'Train', custom: 'Custom', progress: 'Progress', tricks: 'Tricks' }, lastPage = 'home', pageScroll = {};
+  var PAGES = { home: 'Train', custom: 'Custom', progress: 'Progress', tricks: 'Tricks', levels: 'Levels and ranks' }, lastPage = 'home', pageScroll = {};
   function goBack() { var y = pageScroll[lastPage] || 0; show(lastPage); window.scrollTo(0, y); }
   function show(view) {
     if (PAGES[current] && view !== current) pageScroll[current] = window.scrollY;
@@ -118,6 +124,7 @@
     if (view === 'custom') renderCustom();
     if (view === 'progress') renderProgress();
     if (view === 'tricks') renderTricks();
+    if (view === 'levels') renderLevels();
     window.scrollTo(0, 0);
   }
 
@@ -136,7 +143,7 @@
   function presetCard(p) {
     var best = bestOf(p.id);
     return '<button class="preset" data-start="' + esc(p.id) + '">' +
-      '<span class="p-main"><span class="p-name">' + esc(p.name) + '</span><span class="p-desc">' + esc(p.desc || describe(p.settings)) + '</span></span>' +
+      '<span class="p-main"><span class="p-name">' + esc(p.name) + '</span>' + (p.means ? '<span class="p-means">' + esc(p.means) + '</span>' : '') + '<span class="p-desc">' + esc(p.desc || describe(p.settings)) + '</span></span>' +
       '<span class="p-rank">' + rankBadge(p.id) + '</span>' +
       '<span class="p-num"><small>Target</small>' + esc(barFor(p)) + '</span>' +
       '<span class="p-num"><small>Best</small>' + (best != null ? best : '–') + '</span>' +
@@ -144,18 +151,18 @@
   }
 
   // ---------- Train: Today plan (levels only), lists ----------
-  // Level-up rule from the research: target beaten on 3 runs in a row with 90%+ accuracy.
-  function levelStreak(id) {
-    if (!P) return 0;
-    var p = findPreset(id), bar = barFor(p), n = 0;
-    var h = P.getHistory({ presetId: id, limit: 10 });
-    for (var i = 0; i < h.length; i++) { if (h[i].score >= bar && h[i].accuracy >= 0.9) n++; else break; }
-    return n;
-  }
+  // Move up once the level's rank is Gold or higher (median of the last 10 runs, so one good or bad run does not decide).
+  function levelDone(id) { var r = P && P.getRank(id); return !!r && r.goldOrMore && !r.provisional; }
   function todayLevel(levels) {
     if (T.todayLevel && findPreset(T.todayLevel)) return findPreset(T.todayLevel);
-    for (var i = 0; i < levels.length; i++) if (levelStreak(levels[i].id) < 3) return levels[i];
+    for (var i = 0; i < levels.length; i++) if (!levelDone(levels[i].id)) return levels[i];
     return levels[levels.length - 1];
+  }
+  function levelStatus(lv) {
+    var r = P && P.getRank(lv.id);
+    if (!r) return 'Gold at ' + barFor(lv) + ' · no runs yet';
+    var now = 'median ' + r.medianScore + ' of ' + (r.runs === 1 ? '1 run' : 'last ' + r.runs + ' runs') + (r.provisional ? ' (' + P.RANK_RULE.minRuns + ' needed)' : '');
+    return (r.goldOrMore ? r.name + (r.next ? ', ' + r.next.name + ' at ' + r.nextScore : '') : 'Gold at ' + barFor(lv)) + ' · ' + now + (r.cappedByAccuracy ? ' · accuracy ' + pct(r.accuracy) + ', needs ' + pct(P.RANK_RULE.reach) : '');
   }
   var TOPIC_OF = [[/^Addition/, 'tp-add'], [/^Subtraction/, 'tp-sub'], [/^Multiplication/, 'tp-mul'], [/^Division/, 'tp-div'], [/^Decimal/, 'tp-dec'],
     [/^Fraction/, 'tp-frac'], [/percent|^Percent/i, 'tp-pct'], [/^Missing/, 'tp-miss'], [/^Sequence|^Letters/, 'tp-seq']];
@@ -179,7 +186,7 @@
     return !!h && new Date(h.endedAt).toDateString() === new Date().toDateString();
   }
   function todayBlock(levels) {
-    var lv = todayLevel(levels), idx = levels.indexOf(lv), streak = levelStreak(lv.id), due = dueMistakes(lv.id).length;
+    var lv = todayLevel(levels), idx = levels.indexOf(lv), due = dueMistakes(lv.id).length;
     var weak = weakestIn(lv.id), wp = weak && findPreset(weak.topic), next = levels[idx + 1];
     function row(done, label, what, btn) {
       return '<div class="today-row' + (done ? ' done' : '') + '"><span class="t-mark">' + (done ? '✓' : '') + '</span><span class="t-label">' + label + '</span><span class="t-what">' + what + '</span>' + btn + '</div>';
@@ -192,13 +199,13 @@
     if (!wp) { wp = defaultTopic(lv); }
     html += row(ranToday(wp.id), 'Technique', esc(wp.name) + ' <small>' + (weak ? '(your weakest here: ' + esc(weak.type) + ', ' + pct(weak.acc) + ', ' + weak.sec.toFixed(1) + ' s)' : '(lowest-ranked topic in this level; after about 20 answers here it picks your weakest question type)') + ' · or learn a trick in <button class="link" data-view="tricks">Tricks</button></small>',
       '<button class="tk-btn" data-start="' + wp.id + '">Start</button>');
-    html += row(ranToday(lv.id), 'Level run', esc(lv.name) + ' <small>· target ' + barFor(lv) + ' · ' + streak + ' / 3 runs in a row above target at 90%</small>', '<button class="tk-btn strong" data-start="' + lv.id + '">Start</button>');
+    html += row(ranToday(lv.id), 'Level run', esc(lv.name) + ' <small>· ' + esc(levelStatus(lv)) + '</small>', '<button class="tk-btn strong" data-start="' + lv.id + '">Start</button>');
     var lastRun = P && P.getHistory({ presetId: lv.id, limit: 1 })[0], today = new Date().toDateString();
     var reviewed = lastRun && T.reviewed && T.reviewed[lastRun.id];
     html += lastRun && new Date(lastRun.endedAt).toDateString() === today
       ? row(!!reviewed, 'Review', 'Go through your last run: mistakes and slowest answers. Check the type of each mistake: fact, carry, place value, method or misread', '<button class="tk-btn" data-review-run="' + esc(lastRun.id) + '">Open</button>')
       : row(false, 'Review', '<small>After today\'s level run, look over its mistakes and slowest answers.</small>', '');
-    if (streak >= 3 && next) html += '<p class="tip">You beat the target 3 runs in a row with 90%+ accuracy: ready for <button class="link" data-start="' + next.id + '">' + esc(next.name) + '</button>.</p>';
+    if (levelDone(lv.id) && next) html += '<p class="tip">You hold ' + esc(P.getRank(lv.id).name) + ' here: ready for <button class="link" data-start="' + next.id + '">' + esc(next.name) + '</button>.</p>';
     return html + '</section>';
   }
   // topic to practise when there is not enough data yet: the lowest-ranked topic among the level's question types
@@ -229,6 +236,84 @@
       gen: function () { var i; do { i = Math.floor(Math.random() * gens.length); } while (gens.length > 1 && i === last); last = i; return gens[i](); } };
   }
 
+  // ---------- evaluation (Math4Speed format): percentiles instead of ranks ----------
+  function evalRuns(id) { return P ? P.getHistory({ presetId: id }).filter(function (s) { return s.meta && s.meta.evaluation; }) : []; }
+  function dateOf(ts) { return new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); }
+  function evalSection() {
+    var list = QM.PRESETS.filter(function (p) { return p.group === 'eval'; }), last = evalRuns('m4s')[0], due;
+    if (!last) due = 'Not taken yet.';
+    else {
+      var on = last.endedAt + QM.EVAL.EVERY_DAYS * DAY;
+      due = 'Last full evaluation on ' + dateOf(last.endedAt) + '. ' + (on <= Date.now() ? 'Time for the next one.' : 'Next one from ' + dateOf(on) + '.');
+    }
+    return '<section><h2>Evaluation</h2><p class="sub">The test from a study of 1,063 young adults, to see where you stand. Take the full one every two weeks. It does not change your ranks. ' + esc(due) + '</p>' +
+      '<div class="plist evals">' + list.map(function (p) {
+        var r = evalRuns(p.id)[0];
+        return '<button class="preset" data-start="' + p.id + '"><span class="p-main"><span class="p-name">' + esc(p.name) + '</span><span class="p-desc">' + esc(p.desc) + '</span></span>' +
+          '<span class="p-rank">' + (r ? '<span class="p-pct">' + esc(r.meta.evaluation.text) + ' percentile</span>' : '<span class="rank none">Not taken</span>') + '</span>' +
+          '<span class="p-num"><small>Out of</small>' + p.pages.length * QM.EVAL.PER_PAGE + '</span>' +
+          '<span class="p-num"><small>Last</small>' + (r ? r.score : '–') + '</span></button>';
+      }).join('') + '</div></section>';
+  }
+  function evalResult(r) {
+    var pages = r.p.pages.map(function (k, i) {
+      var c = r.pageLog[i].correct, w = r.pageLog[i].wrong, x = QM.EVAL.percentile(k, c);
+      return { page: k, correct: c, wrong: w, value: x.value, text: x.text };
+    });
+    var all = pages.length > 1 ? QM.EVAL.percentile('all', r.correct) : pages[0];
+    return { value: all.value, text: all.text, pages: pages };
+  }
+  function renderEvalResults(r, result, ev, used) {
+    var full = ev.pages.length > 1, n = r.correct + r.wrong;
+    var before = evalRuns(r.p.id).filter(function (s) { return !result || s.id !== result.session.id; }).slice(0, 5);
+    var html = '<div class="results"><h2>' + (full ? 'Full evaluation' : 'Evaluation: ' + esc(QM.EVAL.PAGE_NAMES[ev.pages[0].page].toLowerCase())) + '</h2>' +
+      '<div class="big-score"><b>' + r.correct + '</b><span>of ' + r.p.settings.count + ' · ' + esc(ev.text) + ' percentile</span></div>';
+    html += '<table class="tbl"><tr><th>Page</th><th>Correct</th><th>Wrong</th><th>Percentile</th></tr>' + ev.pages.map(function (x) {
+      return '<tr><td>' + QM.EVAL.PAGE_NAMES[x.page] + '</td><td>' + x.correct + ' / ' + QM.EVAL.PER_PAGE + '</td><td>' + x.wrong + '</td><td>' + esc(x.text) + '</td></tr>';
+    }).join('') + '</table>';
+    html += '<p class="sub">Percentiles compare you with 1,063 young adults, mostly university students. They answered on paper and you typed, so treat yours as approximate. Wrong answers do not count against you.' + (full ? '' : ' One page alone is a little easier than four in a row.') + '</p>';
+    if (before.length) html += '<h3>Earlier results</h3><table class="tbl"><tr><th>Date</th><th>Correct</th><th>Percentile</th></tr>' + before.map(function (s) {
+      return '<tr><td>' + dateOf(s.endedAt) + '</td><td>' + s.score + '</td><td>' + esc(s.meta.evaluation.text) + '</td></tr>';
+    }).join('') + '</table>';
+    var wrong = r.log.filter(function (x) { return !x.ok; });
+    if (wrong.length) html += '<h3>Mistakes</h3><table class="tbl"><tr><th>Question</th><th>You</th><th>Answer</th><th>Time</th></tr>' + wrong.map(function (x) {
+      return '<tr><td>' + esc(x.prompt) + '</td><td class="bad">' + esc(x.given) + '</td><td>' + esc(x.answer) + '</td><td>' + (x.ms / 1000).toFixed(1) + ' s</td></tr>';
+    }).join('') + '</table>';
+    if (!n) html += '<p class="sub">No answers given, so this run was not saved.</p>';
+    html += '<div class="actions"><button class="primary" data-view="home">Home</button><button data-view="progress">Progress</button>' + (full ? '' : '<button id="again">Again</button>') + '</div></div>';
+    $('#view-results').innerHTML = html;
+    pending = r.p; resultsAt = Date.now();
+    show('results');
+    $('#view-results .primary').focus({ preventScroll: true });
+  }
+
+  // ---------- what levels and ranks mean ----------
+  function renderLevels() {
+    var by = function (g) { return QM.PRESETS.filter(function (p) { return p.group === g; }); };
+    var rule = P && P.RANK_RULE;
+    var html = '<div class="levels"><h2>Levels and ranks</h2><p class="sub"><button class="link" data-view="home">Back to Train</button></p>';
+    html += '<h3>The five levels</h3><table class="tbl means">' + by('levels').map(function (p) { return '<tr><td><b>' + esc(p.name) + '</b></td><td>' + esc(p.means) + '</td></tr>'; }).join('') + '</table>';
+    if (!P) { $('#view-levels').innerHTML = html + '</div>'; return; }
+    var MEAN = { bronze: 'Building up.', silver: 'About the top 25%.', gold: 'About the top 10%. Time to try the next level.', platinum: 'About the top 5%.', diamond: 'About the top 2.5%.', master: 'About the top 1%. The long-term goal.' };
+    html += '<h3>The six ranks</h3><p class="sub">Compared with the young adults in published studies, mostly university students.</p><table class="tbl means">' + P.RANKS.map(function (r) {
+      return '<tr><td><span class="rank" style="--rc:' + r.color + '">' + r.name + '</span></td><td>' + MEAN[r.id] + '</td></tr>';
+    }).join('') + '</table>';
+    html += '<h3>How your rank is worked out</h3><ul class="plain">' +
+      '<li>It uses the median score of your last ' + rule.window + ' runs, so one good or bad run does not decide it. It is provisional (marked *) until ' + rule.minRuns + ' runs.</li>' +
+      '<li>You reach Gold and higher ranks with ' + pct(rule.reach) + ' accuracy over those runs. Below ' + pct(rule.lose) + ' costs one rank, never more.</li>' +
+      '<li>You keep a rank until your median falls more than ' + pct(rule.cushion) + ' below its starting score.</li>' +
+      '<li>The target of each test is its Gold score. You can change it in Progress, under Edit targets.</li></ul>';
+    html += '<h3>Starting score of each rank</h3>' + [['levels', 'Practice levels'], ['topics', 'Topic levels'], ['firms', 'Firm-style simulations']].map(function (g) {
+      return '<div class="scroll"><table class="tbl ladder"><tr><th>' + g[1] + '</th>' + P.RANKS.slice(1).map(function (r) { return '<th>' + r.name + '</th>'; }).join('') + '</tr>' + by(g[0]).map(function (p) {
+        var L = {}; P.getLadder(p.id).forEach(function (x) { L[x.id] = x.min; });
+        return '<tr><td>' + esc(p.name) + '</td>' + P.RANKS.slice(1).map(function (r) { return '<td>' + (L[r.id] != null ? L[r.id] : '–') + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</table></div>';
+    }).join('');
+    html += '<p class="sub">A dash means the test has too few questions to separate that rank. In your own presets, the other ranks are set in proportion to your target and are not percentiles.</p>' +
+      '<p class="tip">These scores are estimates based on published studies. No study tested these exact levels. Levels 1 and 2 are the closest; Levels 3 to 5 and the firm tests are rough. The firm-test ranks compare you with students in general, not with other applicants. To see where you stand on a test that was measured, take the <button class="link" data-start="m4s">full evaluation</button>.</p></div>';
+    $('#view-levels').innerHTML = html;
+  }
+
   function topicsOpen() { try { return localStorage.getItem('quickmath.topics') === 'all'; } catch (e) { return false; } }
   function renderHome() {
     var levels = QM.PRESETS.filter(function (p) { return p.group === 'levels'; });
@@ -247,17 +332,18 @@
       html += '<div class="streak"><button class="link" data-start="review">Review ' + due + ' past mistakes</button></div>';
     }
     html += todayBlock(levels);
-    html += '<div class="home-cols"><section><h2>Practice levels</h2><p class="sub">Short daily runs. Move up after 3 runs in a row above target with 90% accuracy.</p><div class="plist">' + levels.map(presetCard).join('') + '</div></section>';
+    html += '<div class="home-cols"><section><h2>Practice levels</h2><p class="sub">Short daily runs. The target is the Gold score: move up when your rank is Gold. <button class="link" data-view="levels">What do levels and ranks mean?</button></p><div class="plist">' + levels.map(presetCard).join('') + '</div></section>';
     html += '<section><h2>Firm-style simulations</h2><p class="sub">Exact clocks and scoring of reported online tests. Formats are candidate-reported and can change.</p><div class="plist">' + firms.map(presetCard).join('') + '</div></section></div>';
     var o = topicOrder(topics), open = topicsOpen(), shownT = open ? o.list : o.list.slice(0, 6);
     function tcard(p) { var c = presetCard(p); return o.weak.indexOf(p.id) >= 0 ? c.replace('<span class="p-name">' + esc(p.name) + '</span>', '<span class="p-name">' + esc(p.name) + ' <span class="weak">weak</span></span>') : c; }
     var mr = mixedReviewPreset(topics);
-    html += '<section><h2>Topic levels</h2><p class="sub">One area at a time, weakest first. Targets are guesses you can edit.</p>' +
+    html += '<section><h2>Topic levels</h2><p class="sub">One area at a time, weakest first. Targets are estimates you can edit in Progress.</p>' +
       '<div class="plist compact"><button class="preset" data-start="mixrev"><span class="p-main"><span class="p-name">Mixed review</span><span class="p-desc">' + esc(mr.desc) + '</span></span><span class="p-rank"><span class="rank none">Practice</span></span><span class="p-num"></span><span class="p-num"></span></button></div>' +
       '<div class="plist compact home-cols">' +
       '<div>' + shownT.slice(0, Math.ceil(shownT.length / 2)).map(tcard).join('') + '</div>' +
       '<div>' + shownT.slice(Math.ceil(shownT.length / 2)).map(tcard).join('') + '</div></div>' +
       '<p class="sub"><button class="link" id="topics-toggle">' + (open ? 'Show fewer topics' : 'Show all ' + topics.length + ' topics') + '</button></p></section>';
+    html += evalSection();
     html += '<h2>My presets</h2>';
     if (T.customPresets.length) {
       html += '<div class="plist">' + T.customPresets.map(function (p) {
@@ -361,7 +447,7 @@
     pending = p;
     var s = p.settings, best = (p.id === 'review' || p.unranked) ? null : bestOf(p.id);
     var r = P && p.id !== 'review' && !p.unranked ? P.getRank(p.id) : null;
-    var html = '<div class="ready"><h2>' + esc(p.name) + '</h2><p>' + esc(p.desc || describe(s)) + '</p>';
+    var html = '<div class="ready"><h2>' + esc(p.pages && p.pages.length === 1 ? 'Evaluation: ' + p.name.toLowerCase() : p.name) + '</h2><p>' + esc(p.desc || describe(s)) + '</p>';
     if (p.id !== 'review' && !p.unranked) {
       html += '<div class="stats">' +
         '<div><span>Target</span><b>' + esc(barFor(p)) + '</b></div>' +
@@ -369,6 +455,7 @@
         '<div><span>Rank</span><b>' + (r ? esc(r.name) + (r.next ? '</b><small>' + esc(r.next.name) + ' at ' + r.nextScore + '</small>' : '</b>') : 'Unranked</b>') + '</div>' +
         '</div>';
     }
+    if (p.pages) html += '<p class="tip">Answer as many as you can. You cannot skip, you will not see what is right or wrong until the end, and wrong answers do not cost points.</p>';
     if (p.exam) html += '<p class="tip">' + esc(QM.EXAM_TIP) + '</p>';
     html += '<p class="keys">' + (s.answer === 'mc' ? 'Answer with keys 1–' + s.choices + ' or click.' : (s.autoAdvance ? 'Type the answer; a right answer moves on by itself. Enter submits.' : 'Type the answer and press Enter.')) +
       (s.allowSkip ? ' Tab skips.' : '') + ' Esc quits.' + (hasFrac(s) && s.answer !== 'mc' ? ' Type fractions as 5/12.' : '') + '</p>';
@@ -388,8 +475,9 @@
     run = {
       p: p, s: s, gen: gen, reviewPool: s.review && !p.queue ? dueMistakes(p.id).slice(0, 15) : [],
       n: 0, correct: 0, wrong: 0, skipped: 0, log: [], q: null, qStart: 0,
-      best: (p.id === 'review' || p.unranked) ? null : bestOf(p.id), total: s.seconds * 1000
+      best: (p.id === 'review' || p.unranked) ? null : bestOf(p.id), total: s.seconds * 1000, usedBefore: 0
     };
+    if (p.pages) { run.page = -1; run.pageLog = []; }
     var items = (p.queue || []).concat(run.reviewPool.map(function (m) { return m.q; }));
     run.kpSlash = !!p.slash || s.ops.frac > 0 || s.ops.seq > 0 || items.some(function (q) { return q.kind === 'frac' || q.cat === 'seq'; });
     $('#view-run').classList.toggle('learn', !!s.learn);
@@ -398,7 +486,7 @@
     $('#run-name').textContent = p.name;
     run.start = performance.now();
     run.startedAt = Date.now();
-    next();
+    if (p.pages) startPage(); else next();
     tick();
     run.timer = setInterval(tick, 200);
   }
@@ -406,7 +494,29 @@
     var i = 0;
     return function () { var q = list[i++]; if (q) q.review = true; return q || null; };
   }
+  // Evaluation: each page has its own 50 questions and its own clock, with a break in between
+  function startPage() {
+    run.page++; run.onBreak = false; run.waiting = false;
+    var k = run.p.pages[run.page], list = QM.EVAL.page50(k), i = 0;
+    run.pageN = run.n; run.pageLog.push({ correct: 0, wrong: 0 });
+    run.gen = function () { return list[i++] || null; };
+    $('#run-name').textContent = 'Evaluation: ' + QM.EVAL.PAGE_NAMES[k].toLowerCase();
+    run.start = performance.now();
+    next(); tick();
+  }
+  function pageBreak() {
+    run.usedBefore += Math.min(run.total, performance.now() - run.start);
+    run.onBreak = run.waiting = true;
+    showKeypad(false);
+    var k = run.p.pages[run.page + 1];
+    $('#q-text').textContent = 'Page ' + (run.page + 1) + ' of ' + run.p.pages.length + ' done';
+    $('#answer-area').innerHTML = '<div class="explain pbreak"><p>Take a short break. The clock is stopped.</p><p>Next: <b>' + QM.EVAL.PAGE_NAMES[k].toLowerCase() + '</b>, 50 questions in two minutes.</p>' +
+      '<button class="primary" id="learn-next">Start page ' + (run.page + 2) + ' (Enter)</button></div>';
+    run.breakAt = Date.now();
+    $('#learn-next').focus({ preventScroll: true });
+  }
   function next() {
+    if (run.p.pages && run.n - run.pageN >= QM.EVAL.PER_PAGE) return finish();
     if (run.s.mode === 'count' && run.n >= run.s.count) return finish();
     var q = null;
     if (run.reviewPool.length && run.n % 4 === 3) { q = run.reviewPool.shift().q; q = Object.assign({}, q, { review: true }); }
@@ -447,6 +557,7 @@
     if (skipped) run.skipped++;
     else if (ok) run.correct++;
     else run.wrong++;
+    if (run.pageLog) run.pageLog[run.page][ok ? 'correct' : 'wrong']++;
     run.log.push({ prompt: q.prompt, answer: q.answer, given: skipped ? '' : given, ms: ms, ok: !!ok, skipped: !!skipped, tag: q.tag, review: !!q.review, _q: q });
     if (q.review) reviewResult(q, ok, ms);
     else if (!ok && !run.s.learn) addMistake(q, run.p.id);
@@ -474,7 +585,11 @@
     $('#learn-next').focus({ preventScroll: true });
     updateHud();
   }
-  function learnNext() { if (run && run.waiting) { run.waiting = false; next(); } }
+  function learnNext() {
+    // a last Enter typed as the clock ran out must not skip the break
+    if (run && run.onBreak) { if (Date.now() - run.breakAt > 800) startPage(); return; }
+    if (run && run.waiting) { run.waiting = false; next(); }
+  }
   function flash(ok) {
     var el = $('#q-card');
     el.classList.remove('ok', 'bad'); void el.offsetWidth; el.classList.add(ok ? 'ok' : 'bad');
@@ -482,7 +597,7 @@
   }
   function score() { return run.s.penalty ? run.correct - run.wrong : run.correct; }
   function tick() {
-    if (!run) return;
+    if (!run || run.onBreak) return;
     var elapsed = performance.now() - run.start, left = run.total - elapsed;
     $('#run-time').textContent = mmss(left);
     $('#run-time').classList.toggle('low', left < 10000);
@@ -496,6 +611,9 @@
     if (left <= 0) finish();
   }
   function updateHud() {
+    // no score while an evaluation runs: right or wrong is shown at the end
+    $('#run-score').parentNode.hidden = !!run.p.pages;
+    if (run.p.pages) { $('#run-count').textContent = 'Q ' + (run.n - run.pageN) + ' / ' + QM.EVAL.PER_PAGE + (run.p.pages.length > 1 ? ' · page ' + (run.page + 1) + ' of ' + run.p.pages.length : ''); return; }
     $('#run-score').textContent = score();
     $('#run-count').textContent = run.s.mode === 'count' ? 'Q ' + run.n + ' / ' + run.s.count : 'Q ' + run.n;
   }
@@ -505,30 +623,31 @@
     goBack();
   }
   function finish() {
-    if (!run || run.done) return;
+    if (!run || run.done || run.onBreak) return;
+    if (run.p.pages && run.page < run.p.pages.length - 1) return pageBreak();
     run.done = true;
     clearInterval(run.timer);
-    var r = run, p = r.p, used = Math.min(r.total, performance.now() - r.start);
+    var r = run, p = r.p, used = r.usedBefore + Math.min(r.total, performance.now() - r.start);
     var unanswered = r.s.mode === 'count' ? r.s.count - (r.correct + r.wrong + r.skipped) : 0;
     // the question on screen when time ran out does not count
     if (r.s.mode === 'time') r.n = r.correct + r.wrong + r.skipped;
     trickProgress(r);
-    r.slowAdded = addSlow(r);
+    r.slowAdded = p.pages ? 0 : addSlow(r);
     saveT();
     if (r.s.learn) { renderLearnResults(r); run = null; return; }
-    var result = null;
+    var result = null, ev = p.pages ? evalResult(r) : null;
     if (P && (r.correct + r.wrong) > 0) {
       result = P.recordSession({
-        presetId: p.id, label: p.name, durationSec: r.s.seconds, correct: r.correct, wrong: r.wrong,
+        presetId: p.id, label: p.pages && p.pages.length === 1 ? 'Evaluation: ' + p.name.toLowerCase() : p.name, durationSec: r.s.seconds * (p.pages ? p.pages.length : 1), correct: r.correct, wrong: r.wrong,
         scoring: scoringOf(r.s), bar: (p.id === 'review' || p.unranked) ? undefined : barFor(p), unranked: p.id === 'review' || !!p.unranked,
         startedAt: r.startedAt,
         questions: r.log.filter(function (x) { return !x.skipped; }).map(function (x) {
           return { prompt: x.prompt, answer: x.answer, given: x.given, ms: x.ms, ok: x.ok, tag: x.tag };
         }),
-        meta: { skipped: r.skipped, unanswered: unanswered }
+        meta: ev ? { skipped: 0, unanswered: unanswered, evaluation: ev } : { skipped: r.skipped, unanswered: unanswered }
       });
     }
-    renderResults(r, result, unanswered, used);
+    if (ev) renderEvalResults(r, result, ev, used); else renderResults(r, result, unanswered, used);
     run = null;
   }
 
@@ -551,8 +670,8 @@
     // accuracy gate advice
     if (answered >= 10) {
       if (acc < 0.9) html += '<p class="tip">Accuracy below 90%. Slow down a little: in timed tests a wrong answer usually costs more than the seconds you save.</p>';
-      else if (P && result && result.rank && !result.rank.provisional && result.rank.accuracy >= 0.9 && result.rank.ratio >= 1.05 && r.p.group === 'levels') {
-        html += '<p class="tip">' + (r.p.id === 'lvl5' ? '90%+ accuracy and above target on Elite: you are ready for the firm tests. Raise the target in Progress to keep pushing.' : '90%+ accuracy and above target over your last runs: time to try the next level.') + '</p>';
+      else if (P && result && result.rank && !result.rank.provisional && result.rank.goldOrMore && r.p.group === 'levels') {
+        html += '<p class="tip">' + (r.p.id === 'lvl5' ? 'You hold ' + result.rank.name + ' on the hardest level: the firm tests are next. Master is the long-term goal.' : 'You hold ' + result.rank.name + ' on this level: time to try the next one.') + '</p>';
       }
     }
     var wrong = r.log.filter(function (x) { return !x.ok && !x.skipped; });
@@ -608,6 +727,7 @@
     var p = findPreset(id), g = p && p.group;
     if (g === 'levels') return 'Levels';
     if (g === 'firms') return 'Firm tests';
+    if (g === 'eval') return 'Evaluation';
     if (g === 'topics' || id === 'tp-addsub') return 'Topics';
     if (g === 'mine' || /^c_/.test(id)) return 'My presets';
     return 'Drills and review';
@@ -615,7 +735,7 @@
   function renderProgress() {
     var el = $('#view-progress');
     var due = T.mistakes.length;
-    el.innerHTML = '<h2>Progress</h2><div id="dash"></div>' +
+    el.innerHTML = '<h2>Progress</h2><p class="sub"><button class="link" data-view="levels">What do levels and ranks mean?</button></p><div id="dash"></div>' +
       '<h3>Mistake replay</h3><p class="sub">' + due + ' question' + (due === 1 ? '' : 's') + ' waiting' + (T.mistakes.filter(function (m) { return m.slow; }).length ? ' (' + T.mistakes.filter(function (m) { return m.slow; }).length + ' were right but slow)' : '') + ', ' + dueMistakes().length + ' due now.' +
       (dueMistakes().length ? ' <button class="link" data-start="review">Review all</button>' : '') + '</p>' +
       (dueMistakes().length ? '<p class="sub">By level: ' + mistakeGroups().map(function (g) { return '<button class="link" data-start="review:' + esc(g.src) + '">' + esc(g.name) + ' ' + g.n + '</button>'; }).join(' · ') + '</p>' : '') +

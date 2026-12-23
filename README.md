@@ -30,10 +30,11 @@ Optional online sync between devices: run `python3 server/sync_server.py` (it al
 
 - **Practice levels 1–5**: Foundations, Zetamac classic, Advanced, Expert mix, Elite (4-digit, 2-digit × 2-digit, +1 / −1).
 - **Topic levels**: one area at a time (add & subtract, multiplication, division, decimals, fractions, percentages, missing operand, sequences, hard sequences), each ranked with its own target.
-- **Firm-style simulations**: Optiver 80 in 8, Akuna 80 in 8 (typed), Flow Traders 60 in 6, Flow Traders sequences, Maven-style, IMC sequences, Akuna sequences (typed), Maven sequences 30 in 6, Optiver number logic. Clocks and scoring follow candidate reports; targets are editable (Progress → Edit score bars).
+- **Firm-style simulations**: Optiver 80 in 8, Akuna 80 in 8 (typed), Flow Traders 60 in 6, Flow Traders sequences, Maven-style, IMC sequences, Akuna sequences (typed), Maven sequences 30 in 6, Optiver number logic. Clocks and scoring follow candidate reports; targets are editable (Progress → Edit targets).
 - **Number and letter sequences**: 39 number and 7 letter pattern families modelled on Flow Traders, IMC, Optiver, Akuna and Maven sequence tests (primes and prime gaps, factorials, growing multipliers, operation cycles, fractions with two rules, glued numbers, recurrences, alphabet positions, initials of days/months/planets…). Difficulty: easy, medium, hard, expert, mixed or ramp; numbers, letters or both. Items are built from rule templates, given a difficulty score, and checked by a small solver so no simpler rule gives another answer. Research notes: `docs/sequence-research.md` (firm tests) and `docs/sequence-generation-research.md` (how to generate sequences).
 - **Custom drills**: choose question types (add, subtract, multiply, divide, decimals, fractions, percentages, missing operand, sequences), number ranges, time or question count, typed or multiple choice, penalty, skipping. Save them as your own presets.
-- **Ranks** Bronze → Master from the median of your last 3 runs against each test's target (Gold and up need 90% accuracy), personal bests, day streak, history, weak spots by question type.
+- **Evaluation**: the Math4Speed format (four pages of 50 questions, two minutes each) or one operation alone, with an approximate percentile against 1,063 young adults.
+- **Ranks** Bronze → Master from the median of your last 10 runs. Silver, Gold, Platinum, Diamond and Master start at about the 75th, 90th, 95th, 97.5th and 99th percentile, estimated from published studies. Reaching Gold needs 90% accuracy. The app explains them under "What do levels and ranks mean?". Also personal bests, day streak, history, weak spots by question type.
 - **Mistake replay**: missed questions come back in later sessions (next session, then 2 days, then 7 days).
 - **Tricks** page with shortcuts and reference tables.
 
@@ -53,5 +54,6 @@ Saved in the browser's localStorage (keys starting with `qm.`). Use Progress →
 - `css/style.css` – styles (follows your system light/dark mode)
 - `js/generators.js` – question generators, multiple-choice options, answer checking
 - `js/presets.js` – levels, topic levels and firm simulations (edit here to add or change presets)
+- `js/evaluation.js` – Math4Speed-format questions and percentile table
 - `js/app.js` – screens and the timed session engine
 - `progress/progress.js` – ranks, bests, streaks, history, backup

@@ -317,3 +317,24 @@ table.errsum td.num{font-family:var(--mono);text-align:right;width:3.5em}
 /* iPhone: keep the header clear of the status bar and notch */
 body { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 @media (max-width: 640px) { .top { padding-top: 24px; } }
+
+/* level meanings, evaluation and the "Levels and ranks" page */
+.p-means { font-size: .95rem; }
+.p-pct { font-size: .82rem; font-weight: 600; }
+.evals .preset { grid-template-columns: 1fr 150px 70px 70px; }
+.levels { max-width: 900px; margin: 0 auto; }
+.levels h2 { font-size: 2rem; margin-top: 36px; }
+.tbl.means td { font-family: var(--sans); font-size: .95rem; }
+.tbl.means td:first-child { width: 14em; }
+.plain { padding-left: 20px; } .plain li { margin: 6px 0; }
+.scroll { overflow-x: auto; margin-bottom: 26px; }
+.tbl.ladder th:not(:first-child), .tbl.ladder td:not(:first-child) { text-align: right; width: 5.6em; }
+.tbl.ladder td:first-child { font-family: var(--sans); }
+@media (max-width: 640px) {
+  .evals .preset { grid-template-columns: 1fr 64px 52px; }
+  .tbl.means td:first-child { width: 8.5em; }
+  .tbl.ladder th { font-size: .6rem; letter-spacing: 0; padding-right: 4px; }
+  .tbl.ladder th:not(:first-child), .tbl.ladder td:not(:first-child) { width: auto; }
+}
+.explain.pbreak { text-align: center; }
+.results .tbl + .sub { margin-top: 10px; }

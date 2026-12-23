@@ -11,9 +11,10 @@
  *     scoring: 'net',                 // 'net' = correct - wrong, 'correct' = correct only
  *     questions: [{ prompt:'7*8', answer:56, given:56, ms:1800, ok:true, type:'mul' }], // optional
  *     startedAt: Date.now(),          // optional
- *     bar: 45,                        // optional: competitive score for this preset (user edits in settings still win)
+ *     bar: 45,                        // optional: target (Gold score) for a preset without its own rank table (user edits in settings still win)
  *     unranked: false                 // optional: true = keep in history/streak but not in ranks or bests (e.g. mistake review)
  *   });
+ *   QMProgress.defineTests({ lvl1: { label, scoring, durationSec, ranks: [silver, gold, platinum, diamond, master] } }); // once, at start
  *   Questions may carry `type` or `tag` (used for the built-in weak-spots table).
  *   renderDashboard(el, { weakSpots: false, historyLimit: 25, onImport: fn, onReset: fn }) ; export/import also carries every other 'qm.*' localStorage key.
  *   QMProgress.renderResult(document.getElementById('result'), result);
@@ -24,34 +25,37 @@
 
   var KEY = 'qm.progress.v1';
   var VERSION = 1;
-  var BUILD = '2026-12-22.2';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
+  var BUILD = '2026-12-23.1';   // shown on the Progress page; bump on every change so a stale cached copy is obvious
   var MAX_SESSIONS = 3000;          // history cap
   var KEEP_QUESTIONS_FOR = 100;      // keep per-question detail only for the latest N runs (storage size)
 
-  // Bars = "competitive" score for each test, from the research doc. All editable in settings.
-  // GUESS: candidate-reported, no firm publishes cut-offs.
+  // Labels for the known tests when the app has not called defineTests(). `bar` = target = the Gold score.
   var DEFAULT_PRESETS = {
-    optiver80: { label: 'Optiver 80 in 8', bar: 65, scoring: 'net', durationSec: 480 },
-    akuna80:   { label: 'Akuna 80 in 8 (typed)', bar: 65, scoring: 'net', durationSec: 480 },
-    flow60:    { label: 'Flow Traders 60 in 6', bar: 49, scoring: 'net', durationSec: 360 },
-    zetamac:   { label: 'Zetamac 120s', bar: 60, scoring: 'correct', durationSec: 120 },
-    imcseq:    { label: 'IMC sequences', bar: 16, scoring: 'correct', durationSec: 1440 },
-    maven:     { label: 'Maven style (placeholder bar)', bar: 40, scoring: 'net', durationSec: 600 }
+    optiver80: { label: 'Optiver 80 in 8', bar: 58, scoring: 'net', durationSec: 480 },
+    akuna80:   { label: 'Akuna 80 in 8 (typed)', bar: 60, scoring: 'net', durationSec: 480 },
+    flow60:    { label: 'Flow Traders 60 in 6', bar: 44, scoring: 'net', durationSec: 360 },
+    zetamac:   { label: 'Zetamac 120s', bar: 26, scoring: 'correct', durationSec: 120 },
+    imcseq:    { label: 'IMC sequences', bar: 23, scoring: 'correct', durationSec: 1080 },
+    maven:     { label: 'Maven style', bar: 38, scoring: 'correct', durationSec: 300 }
   };
-  // GUESS: for custom drills with no known bar, 30 correct per minute (= Zetamac 60 in 120s).
-  var FALLBACK_PER_MIN = 30;
+  // Rank tables given by the app: id -> { label, scoring, durationSec, ranks }.
+  var TESTS = {};
+  // GUESS: for custom drills with no target, 13 correct per minute (= Level 2 Gold, 26 in 120 s).
+  var FALLBACK_PER_MIN = 13;
 
-  // Rank = median of the last 3 runs / bar. Gold and above also need >= 90 % accuracy.
+  // Ranks start at a percentile of the young adults in published studies (estimates, see docs/mental-math-percentiles-research.md).
+  // `shape` = starting score relative to Gold, used only for tests without their own table (custom presets).
   var RANKS = [
-    { id: 'bronze',   name: 'Bronze',   min: 0,    color: '#b0753e' },
-    { id: 'silver',   name: 'Silver',   min: 0.50, color: '#9aa4ad' },
-    { id: 'gold',     name: 'Gold',     min: 0.75, color: '#d4a72c' },
-    { id: 'platinum', name: 'Platinum', min: 0.90, color: '#3fb6a8' },
-    { id: 'diamond',  name: 'Diamond',  min: 1.05, color: '#4c8ef7' },
-    { id: 'master',   name: 'Master',   min: 1.20, color: '#a35cf0' }
+    { id: 'bronze',   name: 'Bronze',   shape: 0,    color: '#b0753e' },
+    { id: 'silver',   name: 'Silver',   shape: 0.75, color: '#9aa4ad' },
+    { id: 'gold',     name: 'Gold',     shape: 1,    color: '#d4a72c' },
+    { id: 'platinum', name: 'Platinum', shape: 1.15, color: '#3fb6a8' },
+    { id: 'diamond',  name: 'Diamond',  shape: 1.25, color: '#4c8ef7' },
+    { id: 'master',   name: 'Master',   shape: 1.4,  color: '#a35cf0' }
   ];
-  var RANK_WINDOW = 3;
-  var ACCURACY_GATE = 0.90;
+  // Rank rule: median of the last 10 runs. A rank is lost only when the median falls more than 5% under its starting
+  // score. Gold and above are reached at 90% accuracy over those runs; under 88% costs one rank, never more.
+  var RANK_WINDOW = 10, MIN_RUNS = 5, CUSHION = 0.05, ACC_REACH = 0.90, ACC_LOSE = 0.88;
 
   var DEFAULT_SETTINGS = { dailyGoal: 2, bars: {} };
 
@@ -338,11 +342,12 @@
   }
 
   function presetInfo(d, presetId, session) {
-    var base = DEFAULT_PRESETS[presetId] || {};
+    var test = TESTS[presetId], base = test || DEFAULT_PRESETS[presetId] || {};
     var dur = (session && session.durationSec) || base.durationSec || 60;
     if (!session) { var prev = sessionsFor(d, presetId); session = prev[prev.length - 1]; }
-    var bar = d.settings.bars[presetId];
-    var estimated = false;
+    var edited = d.settings.bars[presetId], bar = edited, estimated = false;
+    // a test with its own table always uses today's target, not the one saved with an old run
+    if (bar == null && test && test.ranks) bar = test.ranks[1];
     if (bar == null && session && +session.bar > 0) bar = +session.bar;
     if (bar == null) bar = base.bar;
     if (bar == null) { bar = Math.max(1, Math.round(FALLBACK_PER_MIN * dur / 60)); estimated = true; }
@@ -350,19 +355,20 @@
       id: presetId,
       label: (session && session.label) || base.label || presetId,
       bar: bar,
+      edited: edited != null,
       barEstimated: estimated,
       scoring: (session && session.scoring) || base.scoring || 'correct'
     };
   }
-
-  function rankFromRatio(ratio, accuracy) {
-    var r = RANKS[0];
-    for (var i = 0; i < RANKS.length; i++) if (ratio >= RANKS[i].min) r = RANKS[i];
-    var capped = false;
-    if (r.min >= RANKS[2].min && accuracy < ACCURACY_GATE) { r = RANKS[1]; capped = true; }
-    var idx = RANKS.indexOf(r), next = RANKS[idx + 1] || null;
-    return { id: r.id, name: r.name, color: r.color, ratio: ratio, accuracy: accuracy, cappedByAccuracy: capped,
-             next: next ? { name: next.name, ratio: next.min } : null };
+  // The ranks of one test with their starting scores. An edited target moves all of them in proportion.
+  function ladder(presetId, bar) {
+    var table = TESTS[presetId] && TESTS[presetId].ranks, out = [{ r: RANKS[0], min: 0 }];
+    RANKS.slice(1).forEach(function (r, i) {
+      if (table && table[i] == null) return;
+      var min = table ? table[i] * bar / table[1] : r.shape * bar;
+      out.push({ r: r, min: table && bar === table[1] ? min : Math.round(min * 2) / 2 });
+    });
+    return out;
   }
 
   // ---------- core computations ----------
@@ -374,16 +380,33 @@
     var list = sessionsFor(d, presetId);
     if (!list.length) return null;
     var info = presetInfo(d, presetId, list[list.length - 1]);
-    var recent = list.slice(-RANK_WINDOW);
-    var ratio = median(recent.map(function (s) { return s.score / info.bar; }));
-    var c = 0, w = 0;
-    recent.forEach(function (s) { c += s.correct; w += s.wrong; });
-    var acc = c + w ? c / (c + w) : 0;
-    var r = rankFromRatio(ratio, acc);
-    r.provisional = list.length < RANK_WINDOW;
-    r.presetId = presetId; r.label = info.label; r.bar = info.bar; r.barEstimated = info.barEstimated;
-    r.medianScore = Math.round(ratio * info.bar * 10) / 10;
-    if (r.next) r.nextScore = Math.ceil(r.next.ratio * info.bar);
+    var L = ladder(presetId, info.bar), gold = L.findIndex(function (x) { return x.r.id === 'gold'; });
+    var held = 0, low = false, med = 0, acc = 0;
+    // replay the runs in order, because keeping a rank is easier than reaching it
+    for (var i = 0; i < list.length; i++) {
+      var w = list.slice(Math.max(0, i + 1 - RANK_WINDOW), i + 1), c = 0, x = 0, want = 0;
+      med = median(w.map(function (s) { return s.score; }));
+      w.forEach(function (s) { c += s.correct; x += s.wrong; });
+      acc = c + x ? c / (c + x) : 0;
+      for (var k = 0; k < L.length; k++) if (med >= L[k].min) want = k;
+      if (want > held) held = acc >= ACC_REACH ? want : Math.max(held, Math.min(want, gold - 1));
+      else if (want < held && med < L[held].min * (1 - CUSHION)) held = want;
+      if (acc >= ACC_REACH) low = false; else if (acc < ACC_LOSE) low = true;
+    }
+    var lost = low && held >= gold, at = lost ? held - 1 : held, cur = L[at], next = L[at + 1] || null;
+    var r = {
+      id: cur.r.id, name: cur.r.name, color: cur.r.color, min: cur.min, accuracy: acc,
+      ratio: med / info.bar, medianScore: Math.round(med * 10) / 10,
+      // the score is there, the accuracy is not
+      cappedByAccuracy: lost || (!!next && at + 1 >= gold && med >= next.min && acc < ACC_REACH),
+      lostByAccuracy: lost,
+      next: next ? { name: next.r.name, min: next.min } : null,
+      nextScore: next ? next.min : null,
+      goldOrMore: at >= gold,
+      runs: Math.min(list.length, RANK_WINDOW),
+      provisional: list.length < MIN_RUNS,
+      presetId: presetId, label: info.label, bar: info.bar, barEstimated: info.barEstimated
+    };
     return r;
   }
 
@@ -601,6 +624,13 @@
     RANKS: RANKS,
     BUILD: BUILD,
     PRESETS: DEFAULT_PRESETS,
+    RANK_RULE: { window: RANK_WINDOW, minRuns: MIN_RUNS, cushion: CUSHION, reach: ACC_REACH, lose: ACC_LOSE },
+    // Tests with their own rank table: { id: { label, scoring, durationSec, ranks: [silver, gold, platinum, diamond, master] } }
+    defineTests: function (map) { Object.keys(map).forEach(function (id) { TESTS[id] = map[id]; }); },
+    // Starting score of every rank of one test, with the user's edited target applied.
+    getLadder: function (presetId) {
+      return ladder(presetId, presetInfo(load(), presetId).bar).map(function (x) { return { id: x.r.id, name: x.r.name, color: x.r.color, min: x.min }; });
+    },
 
     recordSession: function (input) {
       var d = load();
@@ -1066,13 +1096,11 @@
   function fmtDate(ts) { return new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
   function badge(r) { return '<span class="qm-badge" style="background:' + r.color + '">' + esc(r.name) + '</span>'; }
   function progressToNext(r) {
-    if (!r.next) return '<div class="qm-sub">Top rank. Keep it there.</div>';
-    var cur = RANKS.find(function (x) { return x.id === r.id; });
-    var span = r.next.ratio - (r.cappedByAccuracy ? RANKS[1].min : cur.min);
-    var f = Math.max(0, Math.min(1, (r.ratio - (r.cappedByAccuracy ? RANKS[1].min : cur.min)) / span));
-    var msg = r.cappedByAccuracy
-      ? 'Score is high enough, but accuracy ' + pct(r.accuracy) + ' is under ' + pct(ACCURACY_GATE) + '. Slow down a little.'
-      : 'Median ' + r.medianScore + ' of last ' + RANK_WINDOW + ' · ' + r.next.name + ' at ' + r.nextScore;
+    var what = 'Median ' + r.medianScore + ' of ' + (r.runs === 1 ? '1 run' : 'last ' + r.runs + ' runs'), f = 1, msg;
+    if (r.next) f = Math.max(0, Math.min(1, (r.medianScore - r.min) / ((r.next.min - r.min) || 1)));
+    if (r.cappedByAccuracy) msg = 'Your score is enough for ' + r.next.name + ', but accuracy is ' + pct(r.accuracy) + ' and it needs ' + pct(ACC_REACH) + '. Slow down a little.';
+    else if (r.medianScore < r.min) msg = what + ' · ' + r.name + ' starts at ' + r.min + ', kept while you stay within 5%';
+    else msg = r.next ? what + ' · ' + r.next.name + ' at ' + r.nextScore : what + ' · top rank. Keep it there.';
     return '<div class="qm-bar"><i style="width:' + Math.round(f * 100) + '%;background:' + r.color + '"></i></div><div class="qm-sub">' + esc(msg) + '</div>';
   }
   function sparkline(list, bar) {
@@ -1111,7 +1139,7 @@
   }
   function fmtTime(ts) { return new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }); }
   // the same summary the results screen shows when a run ends
-  function runDetail(s, isPB) {
+  function runDetail(s, isPB, tg) {
     var q = s.questions || [], meta = s.meta || {};
     var okT = q.filter(function (x) { return x.ok && x.ms; }).map(function (x) { return +x.ms; });
     var avg = okT.length ? okT.reduce(function (a, b) { return a + b; }, 0) / okT.length / 1000 : s.secPerAnswer;
@@ -1120,7 +1148,7 @@
     function stat(l, v) { return '<div><span>' + l + '</span><b>' + v + '</b></div>'; }
     var h = '<div class="qm-run">' +
       '<div class="qm-runhead"><b class="qm-runscore">' + s.score + '</b><span>' + (s.scoring === 'net' ? 'net score' : 'score') + (isPB ? ' · personal best' : '') +
-      (s.bar > 0 && !s.unranked ? ' · target ' + s.bar : '') + ' · ' + esc(new Date(s.endedAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</span></div>' +
+      (tg > 0 ? ' · target ' + tg : '') + (meta.evaluation ? ' · ' + esc(meta.evaluation.text) + ' percentile' : '') + ' · ' + esc(new Date(s.endedAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</span></div>' +
       '<div class="qm-runstats">' + stat('Correct', s.correct) + stat('Wrong', s.wrong) +
       (meta.skipped || meta.unanswered ? stat('Skipped / unanswered', (meta.skipped || 0) + ' / ' + (meta.unanswered || 0)) : '') +
       stat('Accuracy', pct(s.accuracy)) + (avg ? stat('Avg time (right)', (+avg).toFixed(1) + ' s') : '') +
@@ -1156,6 +1184,13 @@
   API.renderErrorSelect = errSelect;
   function renderHistory(box, d, opts) {
     var groupOf = opts.groupOf || function (id, s) { return s.unranked ? 'Practice' : 'Tests'; };
+    // every run is compared with today's target of its test, also runs made before the target changed
+    var targets = {};
+    function target(s) {
+      if (s.unranked) return 0;
+      if (!(s.presetId in targets)) targets[s.presetId] = TESTS[s.presetId] || d.settings.bars[s.presetId] != null ? presetInfo(d, s.presetId, s).bar : null;
+      return targets[s.presetId] != null ? targets[s.presetId] : s.bar;
+    }
     var all = d.sessions.slice().reverse();
     var bestIds = {}, top = {};
     d.sessions.forEach(function (s) { if (!s.unranked && (!top[s.presetId] || s.score > top[s.presetId].score)) top[s.presetId] = s; });
@@ -1170,15 +1205,15 @@
         if (f.kind === 'ranked' && s.unranked) return false;
         if (f.kind === 'practice' && !s.unranked) return false;
         if (f.result === 'pb' && !bestIds[s.id]) return false;
-        if (f.result === 'above' && (s.unranked || !(s.bar > 0) || s.score < s.bar)) return false;
-        if (f.result === 'below' && (s.unranked || !(s.bar > 0) || s.score >= s.bar)) return false;
+        if (f.result === 'above' && (!(target(s) > 0) || s.score < target(s))) return false;
+        if (f.result === 'below' && (!(target(s) > 0) || s.score >= target(s))) return false;
         if (f.result === 'acc90' && s.accuracy < 0.9) return false;
         return true;
       });
       if (f.sort === 'score') list.sort(function (a, b) { return b.score - a.score || b.endedAt - a.endedAt; });
       if (f.sort === 'acc') list.sort(function (a, b) { return b.accuracy - a.accuracy || b.endedAt - a.endedAt; });
       if (f.sort === 'cat') {
-        var CAT = ['Levels', 'Firm tests', 'Topics', 'My presets', 'Drills and review'];
+        var CAT = ['Levels', 'Firm tests', 'Topics', 'Evaluation', 'My presets', 'Drills and review'];
         var ci = function (s) { var i = CAT.indexOf(groupOf(s.presetId, s)); return i < 0 ? 99 : i; };
         list.sort(function (a, b) { return ci(a) - ci(b) || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0) || b.endedAt - a.endedAt; });
       }
@@ -1207,12 +1242,12 @@
         sel('sort', [['new', 'Newest first'], ['cat', 'By category'], ['score', 'Highest score'], ['acc', 'Highest accuracy']]) +
         (filtersOn() ? '<button class="qm-link" data-hx="clear">Clear filters</button>' : '') +
         '<button class="qm-link" data-hx="close">Show fewer</button></div>';
-      var ranked = list.filter(function (s) { return !s.unranked && s.bar > 0; });
+      var ranked = list.filter(function (s) { return target(s) > 0; });
       html += '<div class="qm-sub qm-hsum">' + list.length + ' run' + (list.length === 1 ? '' : 's') +
         (list.length ? ' · median score ' + median(list.map(function (s) { return s.score; })) + ' · accuracy ' + pct(list.reduce(function (a, s) { return a + s.accuracy; }, 0) / list.length) : '') +
-        (ranked.length ? ' · ' + ranked.filter(function (s) { return s.score >= s.bar; }).length + ' above target' : '') + '</div>';
+        (ranked.length ? ' · ' + ranked.filter(function (s) { return s.score >= target(s); }).length + ' above target' : '') + '</div>';
       if (f.test && list.length > 1) {
-        var chron = list.slice().sort(function (a, b) { return a.endedAt - b.endedAt; }), bar = chron[chron.length - 1].bar || 0;
+        var chron = list.slice().sort(function (a, b) { return a.endedAt - b.endedAt; }), bar = target(chron[chron.length - 1]) || 0;
         html += '<div class="qm-hspark">' + sparkline(chron, bar) + '</div>';
       }
     }
@@ -1224,10 +1259,10 @@
         var day = dayLabel(s.endedAt);
         if (byDay && day !== lastDay) { html += '<tr class="qm-day"><td colspan="6">' + esc(day) + '</td></tr>'; lastDay = day; }
         if (byCat) { var cg = groupOf(s.presetId, s); if (cg !== lastCat) { html += '<tr class="qm-day"><td colspan="6">' + esc(cg) + '</td></tr>'; lastCat = cg; } }
-        var vs = s.unranked || !(s.bar > 0) ? '' : (s.score - s.bar >= 0 ? '+' : '−') + Math.abs(s.score - s.bar);
-        html += '<tr class="qm-hrow" data-hid="' + esc(s.id) + '"><td>' + (byDay ? fmtTime(s.endedAt) : esc(new Date(s.endedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })) + ' <span class="qm-t">' + fmtTime(s.endedAt) + '</span>') + '</td><td>' + esc(s.label) + (s.unranked ? ' <span class="qm-sub">(practice)</span>' : '') + '</td><td>' + s.score + (bestIds[s.id] ? ' <span class="qm-pb">PB</span>' : '') + '</td>' +
-          '<td class="' + (vs ? (s.score >= s.bar ? 'qm-up' : 'qm-down') : '') + '">' + vs + '</td><td>' + pct(s.accuracy) + '</td><td class="qm-rw">' + s.correct + ' / ' + s.wrong + '</td></tr>';
-        if (HIST.detail === s.id) html += '<tr class="qm-hdetail"><td colspan="6">' + runDetail(s, bestIds[s.id]) + '</td></tr>';
+        var tg = target(s), vs = !(tg > 0) ? '' : (s.score - tg >= 0 ? '+' : '−') + Math.abs(s.score - tg);
+        html += '<tr class="qm-hrow" data-hid="' + esc(s.id) + '"><td>' + (byDay ? fmtTime(s.endedAt) : esc(new Date(s.endedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })) + ' <span class="qm-t">' + fmtTime(s.endedAt) + '</span>') + '</td><td>' + esc(s.label) + (s.meta && s.meta.evaluation ? ' <span class="qm-sub">(' + esc(s.meta.evaluation.text) + ' percentile)</span>' : s.unranked ? ' <span class="qm-sub">(practice)</span>' : '') + '</td><td>' + s.score + (bestIds[s.id] ? ' <span class="qm-pb">PB</span>' : '') + '</td>' +
+          '<td class="' + (vs ? (s.score >= tg ? 'qm-up' : 'qm-down') : '') + '">' + vs + '</td><td>' + pct(s.accuracy) + '</td><td class="qm-rw">' + s.correct + ' / ' + s.wrong + '</td></tr>';
+        if (HIST.detail === s.id) html += '<tr class="qm-hdetail"><td colspan="6">' + runDetail(s, bestIds[s.id], target(s)) + '</td></tr>';
       });
       html += '</table>';
     }
@@ -1274,7 +1309,7 @@
     var s = res.session, r = res.rank, lines = [];
     if (res.firstRun) lines.push('First run on this test. Your baseline is set.');
     if (res.rankChange === 'up') lines.push('Rank up: ' + res.rankBefore.name + ' → ' + r.name + '!');
-    if (res.rankChange === 'down') lines.push('Rank dropped to ' + r.name + '. One bad run, go again.');
+    if (res.rankChange === 'down') lines.push('Rank dropped to ' + r.name + (r.lostByAccuracy ? ': accuracy fell under ' + pct(ACC_LOSE) + '.' : ': the median of your last ' + r.runs + ' runs fell.'));
     var names = { score: 'Best score', accuracy: 'Best accuracy', speed: 'Fastest pace', runStreak: 'Longest correct run' };
     res.newBests.forEach(function (b) {
       var v = b.kind === 'accuracy' ? pct(b.value) : b.kind === 'speed' ? b.value + ' s/answer' : b.value;
@@ -1287,9 +1322,9 @@
     el.innerHTML = '<div class="qm-p">' +
       '<div class="qm-row">' +
       '<div class="qm-card"><div class="qm-sub">' + esc(s.label) + ' · ' + (s.scoring === 'net' ? 'net score' : 'correct') + '</div><div class="qm-big">' + s.score + '</div>' +
-      '<div class="qm-sub">' + (vsBar >= 0 ? '+' + vsBar + ' over' : Math.abs(vsBar) + ' under') + ' the competitive bar (' + s.bar + ')</div></div>' +
+      '<div class="qm-sub">' + (vsBar >= 0 ? '+' + vsBar + ' over' : Math.abs(vsBar) + ' under') + ' the target (' + s.bar + ')</div></div>' +
       '<div class="qm-card"><div class="qm-sub">Accuracy</div><div class="qm-big">' + pct(s.accuracy) + '</div><div class="qm-sub">' + s.correct + ' right · ' + s.wrong + ' wrong' + (s.secPerAnswer ? ' · ' + s.secPerAnswer + ' s/answer' : '') + '</div></div>' +
-      (r ? '<div class="qm-card"><div class="qm-sub">Rank' + (r.provisional ? ' (provisional, ' + RANK_WINDOW + ' runs needed)' : '') + '</div><div style="margin:6px 0">' + badge(r) + '</div>' + progressToNext(r) + '</div>' : '') +
+      (r ? '<div class="qm-card"><div class="qm-sub">Rank' + (r.provisional ? ' (provisional until ' + MIN_RUNS + ' runs)' : '') + '</div><div style="margin:6px 0">' + badge(r) + '</div>' + progressToNext(r) + '</div>' : '') +
       '</div>' +
       lines.map(function (l) { return '<div class="qm-flash">' + esc(l) + '</div>'; }).join('') +
       '</div>';
@@ -1318,7 +1353,7 @@
           '<div class="qm-sub">Best ' + b.bestScore.value +
           (b.bestAccuracy ? ' · best acc ' + pct(b.bestAccuracy.value) : '') +
           (b.fastestSecPerAnswer ? ' · fastest ' + b.fastestSecPerAnswer.value + ' s/ans' : '') +
-          ' · ' + b.runs + (b.runs === 1 ? ' run' : ' runs') + ' · bar ' + r.bar + (r.barEstimated ? ' (estimated)' : '') + '</div></div>';
+          ' · ' + b.runs + (b.runs === 1 ? ' run' : ' runs') + ' · target ' + r.bar + (r.barEstimated ? ' (estimated)' : '') + '</div></div>';
       });
       html += '</div>';
     }
@@ -1338,7 +1373,7 @@
       '<label>Daily goal <input type="number" min="1" max="20" data-qm="goal" value="' + st.dailyGoal + '"> runs</label>' +
       '<button data-qm="export">Export progress (JSON)</button>' +
       '<label class="qm-btn">Import progress<input type="file" accept="application/json,.json,text/plain" data-qm="import" hidden></label>' +
-      '<button data-qm="bars">Edit score bars</button>' +
+      '<button data-qm="bars">Edit targets</button>' +
       '<button data-qm="reset" style="color:#c0392b;border-color:#e3a59d">Reset progress</button>' +
       '</div><div class="qm-msg" data-qm="msg"></div><div data-qm="barsbox" hidden></div>' +
       '<h3>Sync between devices</h3>' +
@@ -1536,11 +1571,12 @@
       var box = el.querySelector('[data-qm=barsbox]');
       box.hidden = !box.hidden;
       if (box.hidden) return;
-      var ids = Object.keys(DEFAULT_PRESETS).concat(API.getPresetsPlayed().filter(function (id) { return !DEFAULT_PRESETS[id]; }));
-      box.innerHTML = '<table><tr><th>Test</th><th>Competitive bar</th><th></th></tr>' + ids.map(function (id) {
+      var known = Object.keys(TESTS).length ? TESTS : DEFAULT_PRESETS;
+      var ids = Object.keys(known).concat(API.getPresetsPlayed().filter(function (id) { return !known[id]; }));
+      box.innerHTML = '<table><tr><th>Test</th><th>Target (Gold)</th><th></th></tr>' + ids.map(function (id) {
         var inf = presetInfo(d, id);
-        return '<tr><td>' + esc((DEFAULT_PRESETS[id] || {}).label || id) + '</td><td><input type="number" data-bar="' + esc(id) + '" value="' + inf.bar + '"></td><td class="qm-sub">' + (d.settings.bars[id] != null ? 'custom' : inf.barEstimated ? 'estimated' : 'default') + '</td></tr>';
-      }).join('') + '</table><div class="qm-sub">Bars are candidate-reported guesses. Ranks are your median of the last ' + RANK_WINDOW + ' runs divided by the bar. Clear a box to restore the default.</div>';
+        return '<tr><td>' + esc((known[id] || {}).label || inf.label) + '</td><td><input type="number" step="any" min="1" data-bar="' + esc(id) + '" value="' + inf.bar + '"></td><td class="qm-sub">' + (d.settings.bars[id] != null ? 'custom' : inf.barEstimated ? 'estimated' : 'default') + '</td></tr>';
+      }).join('') + '</table><div class="qm-sub">The target is the Gold score, about the 90th percentile, estimated from published studies. Changing it moves the other ranks in proportion. Clear a box to restore the default.</div>';
       box.querySelectorAll('[data-bar]').forEach(function (inp) {
         inp.onchange = function () { API.setBar(inp.getAttribute('data-bar'), inp.value); API.renderDashboard(el, opts); };
       });
